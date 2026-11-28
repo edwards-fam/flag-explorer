@@ -858,10 +858,10 @@
     const current = new Map([...run].filter(([, n]) => n >= 2));      // as the last finished day left them
     return { events, bonus, current };
   }
-  /* The comeback bonus, from COMEBACK_FROM. When a month ends, the player with the fewest points among those who played
+  /* The Lucky Loser bonus (first called the comeback bonus), from COMEBACK_FROM. When a month ends, the player with the fewest points among those who played
      Today's challenge on every single day of it starts the next month with +1,000 (each of them, if level). Worked out from
      the days' scores like everything else here. Returns month → [{ pid, name, avatar, pts, from }] for the months that begin with one. */
-  const COMEBACK_FROM = '2026-12', COMEBACK_PTS = 1000;      // December 2026 is the first month counted; the first head start opens January 2027
+  const COMEBACK_FROM = '2026-12', COMEBACK_PTS = 5000;      // December 2026 is the first month counted; the first head start opens January 2027
   const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${pad2(mo + 1)}`; };
   function comebacks(book, sk = streaksOf(book)) {
     const out = new Map(), now = todayKey().slice(0, 7);
@@ -1922,7 +1922,7 @@
     feats.unshift(...runs);
     // the first results of a month announce who starts it with the comeback bonus
     if ([...book.keys()].filter(k => k.startsWith(month)).sort()[0] === date) for (const c of comebacks(upTo).get(month) || [])
-      feats.unshift(`🎁 Comeback bonus: ${c.name} played every day in ${MONTH_NAMES[+c.from.slice(5) - 1]} and starts ${monthName} with +${fmt(c.pts)}!`);
+      feats.unshift(`🍀 Lucky Loser: ${c.name} played every day in ${MONTH_NAMES[+c.from.slice(5) - 1]} and starts ${monthName} with +${fmt(c.pts)}!`);
     return [`🌍 Flag Explorer · ${many() ? family().name : `Today's challenge`}`, dayLabel(date), '', head, ...(feats.length ? ['', ...feats] : []), '', ...lines, '', `📊 ${monthName} points${span}`, ...board,
       ...(link ? ['', `Play today's flags: ${link}`] : [])].join('\n');
   }
@@ -1970,7 +1970,7 @@
       <ol id="fx-wins">${rows}</ol>
       <p class="font-script text-lg text-center mt-4" id="fx-wins-foot">${foot}</p>
       ${lastMonth ? `<p class="text-sm text-center mt-1" id="fx-wins-last">${lastMonth}</p>` : ''}
-      ${!all && (comebacks(book).get(month) || []).length ? `<p class="text-sm text-center mt-1" id="fx-comeback">🎁 Comeback bonus: ${nameList(comebacks(book).get(month))} played every day last month and ${comebacks(book).get(month).length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(COMEBACK_PTS)}.</p>` : ''}
+      ${!all && (comebacks(book).get(month) || []).length ? `<p class="text-sm text-center mt-1" id="fx-comeback">🍀 Lucky Loser: ${nameList(comebacks(book).get(month))} played every day last month and ${comebacks(book).get(month).length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(COMEBACK_PTS)}.</p>` : ''}
       ${recent ? `<p class="fx-label mt-6">Recent winners</p><ul class="mt-1" id="fx-days">${recent}</ul>` : ''}
       ${hallOfFame()}
       ${share}
@@ -1978,7 +1978,7 @@
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-wins-key">${byPoints
         ? `Points add up every score in Today's challenge, so every day played counts. Only the first try each day is scored. Today's score is added at midnight.`
         : `The top score in Today's challenge wins the day. Level on points, the faster time wins; level on both, each player gets a win. Today's winner is counted at midnight.`}</p>
-      <p class="text-sm text-ink-soft text-center mt-2" id="fx-comeback-key">🎁 Comeback bonus: play Today's challenge every single day of a month, and if you finish with the fewest points of everyone who did, you start the next month with +${fmt(COMEBACK_PTS)}.</p>
+      <p class="text-sm text-ink-soft text-center mt-2" id="fx-comeback-key">🍀 Lucky Loser: play Today's challenge every single day of a month, and if you finish with the fewest points of everyone who did, you start the next month with +${fmt(COMEBACK_PTS)}.</p>
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-streak-key">🔥 Win streaks: win ${BREAK_AT} days in a row for +${STREAK_PTS(3)} points, and 5 in a row for +${STREAK_PTS(5)} more (again every 5 after that). Win the day that ends someone's streak of ${BREAK_AT} or more for +${BREAK_PTS}, even if they did not play.</p>`;
   }
 

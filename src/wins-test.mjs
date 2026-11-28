@@ -204,17 +204,17 @@ await K.evaluate(d => localStorage.setItem('fx-days', JSON.stringify(d)), nov4);
 eq(await K.evaluate(() => window.__fx.comebacks(window.__fx.daysBook()).size), 0, 'nothing is awarded while the month is still running');
 await setDay(K, '2027-01-01'); await K.reload(); await K.waitForTimeout(250);
 const cb = await K.evaluate(() => [...window.__fx.comebacks(window.__fx.daysBook())].map(([m, l]) => `${m}:${l.map(c => `${c.name}+${c.pts}`).join(',')}`).join(' | '));
-eq(cb, '2027-01:Casey+1000', 'Casey: the lowest of those who played all 31 days, not Morgan who missed one');
-eq(await K.evaluate(() => window.__fx.winsTable('2027-01', undefined, 'points').map(e => `${e.name} ${e.points}/${e.played}`).join(' | ')), 'Casey 1000/0', 'Casey opens January on 1,000 before anyone has played');
+eq(cb, '2027-01:Casey+5000', 'Casey: the lowest of those who played all 31 days, not Morgan who missed one');
+eq(await K.evaluate(() => window.__fx.winsTable('2027-01', undefined, 'points').map(e => `${e.name} ${e.points}/${e.played}`).join(' | ')), 'Casey 5000/0', 'Casey opens January on 5,000 before anyone has played');
 assert(!(await K.evaluate(() => window.__fx.winsTable('2026-12', undefined, 'points').map(e => `${e.name} ${e.points}`).join(' | '))).includes('Casey 5650'), 'December’s own totals are unchanged');
-await openWins(K); await K.click('[data-act=rank][data-v=points]'); assert((await txt(K, '#fx-comeback')).includes('Casey played every day last month and starts January with +1,000'), 'the standings say who has the head start');
+await openWins(K); await K.click('[data-act=rank][data-v=points]'); assert((await txt(K, '#fx-comeback')).includes('Casey played every day last month and starts January with +5,000'), 'the standings say who has the head start');
 assert((await txt(K, '#fx-comeback-key')).includes('every single day'), 'and explain the rule'); await K.screenshot({ path: 'v9-comeback.png', fullPage: true }); await overflow(K, 'comeback');
 // December is played: the bonus counts in January's points, is announced with the first day's results, and all time
 await K.evaluate(() => { const d = JSON.parse(localStorage.getItem('fx-days')); d['2027-01-01'] = [{ name: 'Alex', avatar: '🦊', score: 900, streak: 0, clock: false, perfect: false, t: 5000 }, { name: 'Casey', avatar: '🦊', score: 400, streak: 0, clock: false, perfect: false, t: 5001 }]; localStorage.setItem('fx-days', JSON.stringify(d)); });
 await setDay(K, '2027-01-02'); await K.reload(); await K.waitForTimeout(250);
-eq(await K.evaluate(() => window.__fx.winsTable('2027-01', undefined, 'points').map(e => `${e.name} ${e.points}`).join(' | ')), 'Casey 1400 | Alex 900', 'the head start counts in January');
-const d1 = await K.evaluate(() => window.__fx.dayText('2027-01-01')); assert(d1.includes('🎁 Comeback bonus: Casey played every day in December and starts January with +1,000!') && d1.includes('Casey 1,400 (incl. +1,000 bonus)'), 'the first results of the month announce it: ' + d1.split('\n').slice(3, 6).join(' / '));
-eq(await K.evaluate(() => window.__fx.winsTable('all', undefined, 'points').find(e => e.name === 'Casey').points), 31 * 150 + 1000 + 400, 'and in the all-time points');
+eq(await K.evaluate(() => window.__fx.winsTable('2027-01', undefined, 'points').map(e => `${e.name} ${e.points}`).join(' | ')), 'Casey 5400 | Alex 900', 'the head start counts in January');
+const d1 = await K.evaluate(() => window.__fx.dayText('2027-01-01')); assert(d1.includes('🍀 Lucky Loser: Casey played every day in December and starts January with +5,000!') && d1.includes('Casey 5,400 (incl. +5,000 bonus)'), 'the first results of the month announce it: ' + d1.split('\n').slice(3, 6).join(' / '));
+eq(await K.evaluate(() => window.__fx.winsTable('all', undefined, 'points').find(e => e.name === 'Casey').points), 31 * 150 + 5000 + 400, 'and in the all-time points');
 // level on the fewest points: each gets it; nobody played every day: nobody does
 const tie = await K.evaluate(() => { const b = new Map(); for (let d = 1; d <= 31; d++) b.set(`2026-12-${String(d).padStart(2, '0')}`, [{ name: 'Alex', score: 100, t: d }, { name: 'Robin', score: 100, t: d + 100 }, { name: 'Casey', score: 900, t: d + 200 }]); return (window.__fx.comebacks(b).get('2027-01') || []).map(c => c.name).join(); });
 eq(tie, 'Alex,Robin', 'level on the fewest points, each gets the head start');
