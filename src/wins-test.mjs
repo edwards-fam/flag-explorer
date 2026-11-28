@@ -192,5 +192,31 @@ await setDay(S2, '2026-11-25'); await S2.reload(); await S2.waitForTimeout(250);
 eq(await S2.evaluate(() => [...window.__fx.streaksOf(window.__fx.daysBook()).current].length), 0, 'days nobody played end a streak, even after the last scores');
 const t31 = await S2.evaluate(() => window.__fx.dayText('2026-10-14')); assert(!t31.includes('🔥') && !t31.includes('💥'), 'nothing before streaks began');
 
+// ---- 4. the comeback bonus: fewest points among those who played every day of the month starts the next month +1,000
+const K = await device('K', false, '2026-11-30');
+const nov4 = {}; for (let d = 1; d <= 30; d++) { const day = `2026-11-${String(d).padStart(2, '0')}`;
+  nov4[day] = [row('Alex', 300, 1000 + d * 10), row('Robin', 200, 1001 + d * 10), row('Casey', 150, 1002 + d * 10)];
+  if (d !== 12) nov4[day].push(row('Morgan', 50, 1003 + d * 10)); }                    // Morgan has the fewest points but missed a day
+await K.evaluate(d => localStorage.setItem('fx-days', JSON.stringify(d)), nov4); await K.reload(); await K.waitForTimeout(250);
+eq(await K.evaluate(() => window.__fx.comebacks(window.__fx.daysBook()).size), 0, 'nothing is awarded while the month is still running');
+await setDay(K, '2026-12-01'); await K.reload(); await K.waitForTimeout(250);
+const cb = await K.evaluate(() => [...window.__fx.comebacks(window.__fx.daysBook())].map(([m, l]) => `${m}:${l.map(c => `${c.name}+${c.pts}`).join(',')}`).join(' | '));
+eq(cb, '2026-12:Casey+1000', 'Casey: the lowest of those who played all 30 days, not Morgan who missed one');
+eq(await K.evaluate(() => window.__fx.winsTable('2026-12', undefined, 'points').map(e => `${e.name} ${e.points}/${e.played}`).join(' | ')), 'Casey 1000/0', 'Casey opens December on 1,000 before anyone has played');
+assert(!(await K.evaluate(() => window.__fx.winsTable('2026-11', undefined, 'points').map(e => `${e.name} ${e.points}`).join(' | '))).includes('Casey 5500'), 'November’s own totals are unchanged');
+await openWins(K); await K.click('[data-act=rank][data-v=points]'); assert((await txt(K, '#fx-comeback')).includes('Casey played every day last month and starts December with +1,000'), 'the standings say who has the head start');
+assert((await txt(K, '#fx-comeback-key')).includes('every single day'), 'and explain the rule'); await K.screenshot({ path: 'v9-comeback.png', fullPage: true }); await overflow(K, 'comeback');
+// December is played: the bonus counts in December's points, is announced with the first day's results, and all time
+await K.evaluate(() => { const d = JSON.parse(localStorage.getItem('fx-days')); d['2026-12-01'] = [{ name: 'Alex', avatar: '🦊', score: 900, streak: 0, clock: false, perfect: false, t: 5000 }, { name: 'Casey', avatar: '🦊', score: 400, streak: 0, clock: false, perfect: false, t: 5001 }]; localStorage.setItem('fx-days', JSON.stringify(d)); });
+await setDay(K, '2026-12-02'); await K.reload(); await K.waitForTimeout(250);
+eq(await K.evaluate(() => window.__fx.winsTable('2026-12', undefined, 'points').map(e => `${e.name} ${e.points}`).join(' | ')), 'Casey 1400 | Alex 900', 'the head start counts in December');
+const d1 = await K.evaluate(() => window.__fx.dayText('2026-12-01')); assert(d1.includes('🎁 Comeback bonus: Casey played every day in November and starts December with +1,000!') && d1.includes('Casey 1,400 (incl. +1,000 bonus)'), 'the first results of the month announce it: ' + d1.split('\n').slice(3, 6).join(' / '));
+eq(await K.evaluate(() => window.__fx.winsTable('all', undefined, 'points').find(e => e.name === 'Casey').points), 30 * 150 + 1000 + 400, 'and in the all-time points');
+// level on the fewest points: each gets it; nobody played every day: nobody does
+const tie = await K.evaluate(() => { const b = new Map(); for (let d = 1; d <= 30; d++) b.set(`2026-11-${String(d).padStart(2, '0')}`, [{ name: 'Alex', score: 100, t: d }, { name: 'Robin', score: 100, t: d + 100 }, { name: 'Casey', score: 900, t: d + 200 }]); return (window.__fx.comebacks(b).get('2026-12') || []).map(c => c.name).join(); });
+eq(tie, 'Alex,Robin', 'level on the fewest points, each gets the head start');
+const none = await K.evaluate(() => { const b = new Map(); for (let d = 1; d <= 29; d++) b.set(`2026-11-${String(d).padStart(2, '0')}`, [{ name: 'Alex', score: 100, t: d }]); return window.__fx.comebacks(b).size; });
+eq(none, 0, 'nobody played every day: no bonus');
+
 await browser.close(); mock.close();
 console.log(errors.length ? errors.join('\n') : 'DAILY WINS CHECKS PASSED');

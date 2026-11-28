@@ -875,6 +875,26 @@
     const current = new Map([...run].filter(([, n]) => n >= 2));      // as the last finished day left them
     return { events, bonus, current };
   }
+  /* The comeback bonus, from COMEBACK_FROM. When a month ends, the player with the fewest points among those who played
+     Today's challenge on every single day of it starts the next month with +1,000 (each of them, if level). Worked out from
+     the days' scores like everything else here. Returns month → [{ pid, name, avatar, pts, from }] for the months that begin with one. */
+  const COMEBACK_FROM = '2026-11', COMEBACK_PTS = 1000;
+  const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${pad2(mo + 1)}`; };
+  function comebacks(book, sk = streaksOf(book)) {
+    const out = new Map(), now = todayKey().slice(0, 7);
+    for (let m = COMEBACK_FROM; m < now; m = nextMonth(m)) {
+      const [y, mo] = m.split('-').map(Number), days = new Date(y, mo, 0).getDate(), tot = new Map();
+      for (const c of out.get(m) || []) tot.set(c.pid, { pid: c.pid, name: c.name, avatar: c.avatar, pts: c.pts, played: 0 });        // a head start carried into this month counts in it
+      for (let d = 1; d <= days; d++) {
+        const date = `${m}-${pad2(d)}`, extra = sk.bonus.get(date) || new Map();
+        for (const r of book.get(date) || []) { const pid = pidOf(r.name), e = tot.get(pid) || { pid, name: r.name, avatar: r.avatar, pts: 0, played: 0 };
+          e.name = r.name; e.avatar = r.avatar; e.played++; e.pts += Math.max(0, r.score) + (extra.get(pid) || 0); tot.set(pid, e); }
+      }
+      const loyal = [...tot.values()].filter(e => e.played === days);
+      if (loyal.length) { const low = Math.min(...loyal.map(e => e.pts)); out.set(nextMonth(m), loyal.filter(e => e.pts === low).map(e => ({ pid: e.pid, name: e.name, avatar: e.avatar, pts: COMEBACK_PTS, from: m }))); }
+    }
+    return out;
+  }
   function winsTable(span, book = daysBook(), by = 'wins') {
     const who = new Map(), sk = streaksOf(book);
     for (const [date, rows] of book) {
@@ -887,6 +907,10 @@
         if (extra.has(k)) { e.points += extra.get(k); e.bonus += extra.get(k); }
         who.set(k, e);
       }
+    }
+    for (const [month, list] of comebacks(book, sk)) {       // head starts: counted in the month they open
+      if (span !== 'all' && month !== span) continue;
+      for (const c of list) { const e = who.get(c.pid) || { name: c.name, avatar: c.avatar, wins: 0, points: 0, played: 0, t: 0, bonus: 0, streak: 0 }; e.points += c.pts; e.bonus += c.pts; e.comeback = (e.comeback || 0) + c.pts; who.set(c.pid, e); }
     }
     for (const [k, n] of sk.current) if (who.has(k)) who.get(k).streak = n;
     const key = by === 'points' ? 'points' : 'wins', other = key === 'wins' ? 'points' : 'wins';
@@ -1865,6 +1889,9 @@
     const runs = (streaksOf(upTo, date).events.get(date) || []).map(ev => ev.kind === 'break' ? `💥 ${ev.name} ended ${ev.of}'s ${ev.n}-day win streak! +${ev.pts}`
       : ev.pts ? `🔥 ${ev.name}: ${ev.n} wins in a row! +${ev.pts}` : `🔥 ${ev.name} has won ${ev.n} in a row`);
     feats.unshift(...runs);
+    // the first results of a month announce who starts it with the comeback bonus
+    if ([...book.keys()].filter(k => k.startsWith(month)).sort()[0] === date) for (const c of comebacks(upTo).get(month) || [])
+      feats.unshift(`🎁 Comeback bonus: ${c.name} played every day in ${MONTH_NAMES[+c.from.slice(5) - 1]} and starts ${monthName} with +${fmt(c.pts)}!`);
     return [`🌍 Flag Explorer · ${many() ? family().name : `Today's challenge`}`, dayLabel(date), '', head, ...(feats.length ? ['', ...feats] : []), '', ...lines, '', `📊 ${monthName} points${span}`, ...board,
       ...(link ? ['', `Play today's flags: ${link}`] : [])].join('\n');
   }
@@ -1912,6 +1939,7 @@
       <ol id="fx-wins">${rows}</ol>
       <p class="font-script text-lg text-center mt-4" id="fx-wins-foot">${foot}</p>
       ${lastMonth ? `<p class="text-sm text-center mt-1" id="fx-wins-last">${lastMonth}</p>` : ''}
+      ${!all && (comebacks(book).get(month) || []).length ? `<p class="text-sm text-center mt-1" id="fx-comeback">🎁 Comeback bonus: ${nameList(comebacks(book).get(month))} played every day last month and ${comebacks(book).get(month).length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(COMEBACK_PTS)}.</p>` : ''}
       ${recent ? `<p class="fx-label mt-6">Recent winners</p><ul class="mt-1" id="fx-days">${recent}</ul>` : ''}
       ${hallOfFame()}
       ${share}
@@ -1919,6 +1947,7 @@
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-wins-key">${byPoints
         ? `Points add up every score in Today's challenge, so every day played counts. Only the first try each day is scored. Today's score is added at midnight.`
         : `The top score in Today's challenge wins the day. Level on points, the faster time wins; level on both, each player gets a win. Today's winner is counted at midnight.`}</p>
+      <p class="text-sm text-ink-soft text-center mt-2" id="fx-comeback-key">🎁 Comeback bonus: play Today's challenge every single day of a month, and if you finish with the fewest points of everyone who did, you start the next month with +${fmt(COMEBACK_PTS)}.</p>
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-streak-key">🔥 Win streaks: win ${BREAK_AT} days in a row for +${STREAK_PTS(3)} points, and 5 in a row for +${STREAK_PTS(5)} more (again every 5 after that). Win the day that ends someone's streak of ${BREAK_AT} or more for +${BREAK_PTS}, even if they did not play.</p>`;
   }
 
