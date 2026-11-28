@@ -2270,6 +2270,7 @@
           <p class="fx-label text-ochre">Final flag wager</p>
           <p class="font-script text-xl leading-tight mt-1">Risk some of your ${fmt(S.score)} points on the last flag?</p>
           <p class="text-sm text-ink-soft mt-1.5">Name it and win the same amount on top. Miss and lose it. A wagered flag allows no hints.</p>
+          ${ddOn() && !S.party && S.round[S.i].dd && S.score >= DD_PTS ? `<p class="text-sm mt-1.5" id="fx-dd-tip"><b class="text-ochre">★ Double Down:</b> risk ${DD_PTS}, name the flag and win its bonus question for a shot at one more ${DD_PTS}.</p>` : ''}
         </div>
         <div class="grid grid-cols-2 gap-2 mt-3">${[0, ...WAGERS].map(stake).join('')}</div>`;
     }
@@ -2288,9 +2289,8 @@
     if (q.phase === 'dd' || q.phase === 'ddResult') {
       const dd = S.round[S.i].dd, over = q.phase === 'ddResult', won = over && q.ddPick === dd.answer;
       const opts = `<div class="grid grid-cols-2 gap-2 mt-3">${dd.options.map((a, i) => optBtn(C[a].name, i, !over ? '' : i === dd.answer ? 'right' : i === q.ddPick ? 'wrong' : 'dim', 'dd-answer')).join('')}</div>`;
-      if (!over) return `<div class="mt-3 min-h-[5.6rem]">
+      if (!over) return `<div class="mt-3">
           <p class="fx-label text-ochre">Double Down · win or lose <span class="fx-num" style="color:inherit">${DD_PTS}</span></p>
-          <p class="font-script text-xl leading-tight mt-1">Which country is highlighted on the map?</p>
         </div>${opts}`;
       return `<div class="flex items-center gap-4 mt-3 min-h-[5.6rem]" role="status">
           <span class="fx-stamp ${won ? 'bonus' : 'no'}">Double Down<br>${won ? '+' : '−'}${DD_PTS}</span>

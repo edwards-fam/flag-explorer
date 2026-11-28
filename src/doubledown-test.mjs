@@ -20,7 +20,7 @@ const pickBonus = async (p, right) => { const s = await st(p); await p.locator('
 async function toFinal(p, mode, wager = 250, bonus = true) {
   await p.click(`[data-act=opt][data-k=mode][data-v=${mode}]`); await p.click('[data-act=play]');
   for (let k = 1; k <= 10; k++) {
-    if ((await st(p)).q.phase === 'wager') await p.click(`[data-act=wager][data-v="${wager}"]`);
+    if ((await st(p)).q.phase === 'wager') { toFinal.tip = await p.locator('#fx-dd-tip').count(); if (toFinal.tip && !toFinal.shot) { toFinal.shot = 1; await p.screenshot({ path: 'd0-wager.png' }); } await p.click(`[data-act=wager][data-v="${wager}"]`); }
     await pickFlag(p, true); await p.click('[data-act=bonus]'); await pickBonus(p, k < 10 || bonus);
     if (k < 10) await p.click('[data-act=next]');
   }
@@ -51,9 +51,10 @@ const bad = await A.evaluate(() => {
 });
 eq(bad.out.join(' | '), '', 'every question is sound'); assert(bad.n > 100, 'well over a hundred countries can be asked: ' + bad.n);
 eq(await A.evaluate(() => ['AU', 'NZ', 'JP', 'IS', 'MG', 'LK', 'PH', 'CY', 'MT'].filter(a => window.__fx.MAPS.e.flat().includes(a)).join()), '', 'no island nations among them');
-const where = await A.evaluate(() => { const M = window.__fx.MAPS, of = a => M.n[M.e.findIndex(l => l.includes(a))] || ''; return ['LU', 'ME', 'IL', 'GM', 'CU', 'BB', 'JM', 'FR', 'DE', 'GT'].map(a => a + ':' + of(a)).join(' '); });
-eq(where, 'LU:Western Europe ME:The Balkans IL:The Middle East GM:West Africa CU:The Caribbean BB:The Eastern Caribbean JM:The Caribbean FR:Western Europe DE:Western Europe GT:Central America', 'small countries are asked on closer maps, and the Caribbean islands on theirs');
-eq(await A.evaluate(() => ['LU', 'BB', 'GM'].every(a => !!window.__fx.MAPS.r[a]) && !window.__fx.MAPS.r.DE && !window.__fx.MAPS.r.CU), true, 'the small ones are ringed, the large ones are not');
+const where = await A.evaluate(() => { const M = window.__fx.MAPS, of = a => M.n[M.e.findIndex(l => l.includes(a))] || ''; return ['LU', 'ME', 'IL', 'GM', 'CU', 'TT', 'JM', 'FR', 'DE', 'GT'].map(a => a + ':' + of(a)).join(' '); });
+eq(where, 'LU:Western Europe ME:The Balkans IL:The Middle East GM:West Africa CU:The Caribbean TT:The Caribbean JM:The Caribbean FR:Western Europe DE:Western Europe GT:Central America', 'small countries are asked on closer maps, and the Caribbean islands on theirs');
+eq(await A.evaluate(() => ['GD', 'BB', 'LC', 'VC', 'DM', 'AG', 'KN'].some(a => window.__fx.MAPS.e.some(l => l.includes(a)))), false, 'the tiny Caribbean islands are never asked');
+eq(await A.evaluate(() => ['LU', 'TT', 'GM'].every(a => !!window.__fx.MAPS.r[a]) && !window.__fx.MAPS.r.DE && !window.__fx.MAPS.r.CU), true, 'the small ones are ringed, the large ones are not');
 
 // ---- 3. free play: the offer, the map, a right answer
 await enter(A, 'Alex'); await A.click('[data-act=opt][data-k=mode][data-v=free]'); await A.click('#fx-how-btn'); assert((await txt(A, '#fx-dd-row')).includes('Double Down'), 'How points work lists it'); await A.click('#fx-how-btn');
@@ -63,8 +64,8 @@ await A.click('[data-act=next]'); s = await st(A); eq(s.q.phase, 'ddOffer', 'the
 assert((await txt(A, '#fx-panel')).includes('Risk 250 more on one last question?') && (await txt(A, '#fx-panel')).includes('Walk away'), 'worded as a choice');
 eq(await A.locator('#fx-ddbox').count(), 1, 'a Double Down title card takes the flag’s place'); eq(await A.locator('.fx-flag').count(), 0, 'the flag is gone');
 assert((await txt(A, '#fx-ddbox')).replace(/\s+/g, ' ').includes('DoubleDown') || (await txt(A, '#fx-ddbox')).includes('Double'), 'it says Double Down');
-await A.clock.runFor(700); await A.screenshot({ path: 'd1-offer.png' }); await overflow(A, 'offer');
-await A.click('[data-act=dd-yes]'); s = await st(A); eq(s.q.phase, 'dd', 'the question');
+eq(toFinal.tip, 1, 'the wager screen mentions Double Down'); await A.clock.runFor(700); await A.screenshot({ path: 'd1-offer.png' }); await overflow(A, 'offer');
+await A.click('[data-act=dd-yes]'); s = await st(A); eq(s.q.phase, 'dd', 'the question'); eq(((await txt(A)).match(/Which country is highlighted/g) || []).length, 1, 'the question is asked once'); await A.screenshot({ path: 'd2-question.png' });
 eq(await A.locator('.fx-map .fx-map-it').count(), 1, 'a map with one country picked out'); eq(await A.locator('.fx-flag').count(), 0, 'in place of the flag');
 eq(await A.locator('.fx-map text').count(), 0, 'no labels on the map'); assert((await txt(A, '#fx-cap')).includes('Which country is highlighted?'), 'the question is asked');
 const dd = s.round[9].dd, names = await A.locator('#fx-panel .fx-opt').allTextContents(); eq(names.length, 4, 'four names to choose from');
@@ -113,10 +114,10 @@ s = await st(R); eq(s.q.phase, 'dd', 'reopening the game returns to the map ques
 
 // ---- 6. a map of each continent, for looking at
 const M = await page('2026-12-02T12:00:00', 'M'); await enter(M, 'Alex'); await toFinal(M, 'free'); await M.click('[data-act=next]'); await M.click('[data-act=dd-yes]');
-for (const [flag2, target] of [['NG', 'TD'], ['IN', 'TH'], ['FR', 'HU'], ['MX', 'GT'], ['BR', 'PY'], ['IT', 'LU'], ['IT', 'ME'], ['IN', 'IL'], ['NG', 'GM'], ['MX', 'CU'], ['MX', 'BB'], ['MX', 'JM'], ['AU', 'KH']]) {
+for (const [flag2, target] of [['NG', 'TD'], ['IN', 'TH'], ['FR', 'HU'], ['MX', 'GT'], ['BR', 'PY'], ['IT', 'LU'], ['IT', 'ME'], ['IN', 'IL'], ['NG', 'GM'], ['MX', 'CU'], ['MX', 'TT'], ['MX', 'JM'], ['AU', 'KH']]) {
   await M.evaluate(([fl, t]) => { const f = window.__fx, s = f.state; let dd; for (let i = 0; i < 4000; i++) { dd = f.ddMake(fl); if (dd.a2 === t) break; } s.round[9].dd = dd; s.q.phase = 'ddOffer'; }, [flag2, target]);
   await M.click('[data-act=mute]'); await M.evaluate(() => { window.__fx.state.q.phase = 'dd'; }); await M.click('[data-act=mute]');
-  eq((await st(M)).round[9].dd.a2, target, `a question about ${target}`); eq(await M.locator('.fx-map-ring').count(), ['LU', 'GM', 'BB'].includes(target) ? 1 : ['TD', 'TH', 'HU', 'PY', 'CU'].includes(target) ? 0 : await M.locator('.fx-map-ring').count(), `ring for ${target}`);
+  eq((await st(M)).round[9].dd.a2, target, `a question about ${target}`); eq(await M.locator('.fx-map-ring').count(), ['LU', 'GM', 'TT'].includes(target) ? 1 : ['TD', 'TH', 'HU', 'PY', 'CU'].includes(target) ? 0 : await M.locator('.fx-map-ring').count(), `ring for ${target}`);
   await M.locator('main.fx-sheet').screenshot({ path: `d-map-${target}.png` }); await overflow(M, 'map ' + target);
 }
 eq((await st(M)).round[9].dd.map, 1, 'an Oceania flag is followed by a map of Asia');

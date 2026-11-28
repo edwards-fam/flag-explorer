@@ -8,7 +8,7 @@ helper = """
 // Test copy only: two buttons. One plays a round by itself and stops at the Double Down offer; the other shows a
 // Double Down map straight away, one region after another.
 (function () {
-  var order = ['The Eastern Caribbean', 'The Caribbean', 'Western Europe', 'The Balkans', 'The Middle East', 'West Africa', 'Central America', 'Europe', 'Africa', 'Asia', 'South America'], n = 0;
+  var order = ['The Caribbean', 'Western Europe', 'The Balkans', 'The Middle East', 'West Africa', 'Central America', 'Europe', 'Africa', 'Asia', 'South America'], n = 0;
   var bar = document.createElement('div');
   bar.style.cssText = 'position:fixed;left:0;right:0;bottom:10px;z-index:80;display:flex;gap:8px;justify-content:center;pointer-events:none';
   var mk = function (t) { var b = document.createElement('button'); b.textContent = t; b.dataset.t = t;
