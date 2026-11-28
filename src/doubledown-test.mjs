@@ -40,7 +40,7 @@ const bad = await A.evaluate(() => {
     targets.add(dd.a2);
     if (dd.options.length !== 4 || new Set(dd.options).size !== 4 || dd.options[dd.answer] !== dd.a2) out.push(`${flag}: options ${dd.options}`);
     if (dd.a2 === flag || dd.options.includes(flag)) out.push(`${flag}: its own country is in the question`);
-    const carib = f.MAPS.n[dd.map] === 'The Caribbean';
+    const carib = /Caribbean/.test(f.MAPS.n[dd.map]);
     if (!carib && !t.borders.length) out.push(`${flag}: ${dd.a2} is an island nation`);
     if (!carib && dd.options.some(a => !C[a].borders.length)) out.push(`${flag}: an island among the choices`);
     if (dd.options.some(a => !f.MAPS.e[dd.map].includes(a))) out.push(`${flag}: a choice that is not on the map shown (${dd.options})`);
@@ -52,7 +52,7 @@ const bad = await A.evaluate(() => {
 eq(bad.out.join(' | '), '', 'every question is sound'); assert(bad.n > 100, 'well over a hundred countries can be asked: ' + bad.n);
 eq(await A.evaluate(() => ['AU', 'NZ', 'JP', 'IS', 'MG', 'LK', 'PH', 'CY', 'MT'].filter(a => window.__fx.MAPS.e.flat().includes(a)).join()), '', 'no island nations among them');
 const where = await A.evaluate(() => { const M = window.__fx.MAPS, of = a => M.n[M.e.findIndex(l => l.includes(a))] || ''; return ['LU', 'ME', 'IL', 'GM', 'CU', 'BB', 'JM', 'FR', 'DE', 'GT'].map(a => a + ':' + of(a)).join(' '); });
-eq(where, 'LU:Western Europe ME:The Balkans IL:The Middle East GM:West Africa CU:The Caribbean BB:The Caribbean JM:The Caribbean FR:Western Europe DE:Western Europe GT:Central America', 'small countries are asked on closer maps, and the Caribbean islands on theirs');
+eq(where, 'LU:Western Europe ME:The Balkans IL:The Middle East GM:West Africa CU:The Caribbean BB:The Eastern Caribbean JM:The Caribbean FR:Western Europe DE:Western Europe GT:Central America', 'small countries are asked on closer maps, and the Caribbean islands on theirs');
 eq(await A.evaluate(() => ['LU', 'BB', 'GM'].every(a => !!window.__fx.MAPS.r[a]) && !window.__fx.MAPS.r.DE && !window.__fx.MAPS.r.CU), true, 'the small ones are ringed, the large ones are not');
 
 // ---- 3. free play: the offer, the map, a right answer

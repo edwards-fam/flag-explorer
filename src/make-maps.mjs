@@ -12,10 +12,10 @@ const num2a2 = Object.fromEntries(wc.filter(c => c.ccn3).map(c => [c.ccn3, c.cca
 // The maps, each a window in degrees: west, east, south, north. The first six are the game's continents in order; after
 // them come closer views of crowded parts. KIND says which continent each belongs to, NAMES what the game calls it.
 const WIN = [[-20, 53, -36, 38], [25, 150, -11, 56], [-25, 45, 34, 72], [-170, -50, 5, 84], [-82, -34, -56, 13], [110, 180, -48, 0], [-119, -59, 6, 33],
-  [-6, 17, 42, 55], [12, 30, 35, 48], [25, 60, 12, 40], [-19, 6, 3, 18], [-86, -58, 9, 28]];
-const KIND = [0, 1, 2, 3, 4, 5, 3, 2, 2, 1, 0, 3];
-const NAMES = ['Africa', 'Asia', 'Europe', 'North America', 'South America', 'Oceania', 'Central America', 'Western Europe', 'The Balkans', 'The Middle East', 'West Africa', 'The Caribbean'];
-const CARIB = 11;        // on the Caribbean map the island nations are asked too: the one exception to "no islands"
+  [-6, 17, 42, 55], [12, 30, 35, 48], [25, 60, 12, 40], [-19, 6, 3, 18], [-86, -58, 9, 28], [-70, -58.5, 9.5, 19.5]];
+const KIND = [0, 1, 2, 3, 4, 5, 3, 2, 2, 1, 0, 3, 3];
+const NAMES = ['Africa', 'Asia', 'Europe', 'North America', 'South America', 'Oceania', 'Central America', 'Western Europe', 'The Balkans', 'The Middle East', 'West Africa', 'The Caribbean', 'The Eastern Caribbean'];
+const CARIB = [11, 12];  // on the two Caribbean maps the island nations are asked too: the one exception to "no islands". The second is a closer view for the small eastern islands
 const X = lon => Math.round((lon + 180) * 10), Y = lat => Math.round((90 - lat) * 10);
 const feats = feature(topo, topo.objects.countries).features;
 // the small Caribbean island nations are missing from the 1:110m data: take just those from the 1:50m data
@@ -45,7 +45,7 @@ for (const f of feats) {
   const main = polys.map(p => p[0]).sort((a, b) => ringArea(b) - ringArea(a))[0];        // the mainland decides whether a country is on a map (France without French Guiana)
   WIN.forEach(([w, e, s, n], wi) => {
     if (KIND[wi] !== c.cont) return;
-    const carib = wi === CARIB && c.sub === 'Caribbean';
+    const carib = CARIB.includes(wi) && c.sub === 'Caribbean';
     if (!c.borders.length && !carib) return;
     const mid = (s + n) / 2 * Math.PI / 180, k = 340 / ((e - w) * Math.cos(mid));       // pixels per degree of latitude on a 340-pixel-wide map
     let area = 0, inside = 0, total = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;

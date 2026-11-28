@@ -254,8 +254,8 @@
   .fx-ddstake { margin-top: .7rem; padding: .22rem .8rem; border: 1px solid rgba(232, 201, 118, .7); border-radius: 999px; color: #F3DC9A;
     font-family: var(--font-data); font-weight: 600; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; }
   /* Double Down: the map */
-  .fx-mapbox { height: auto; min-height: calc(var(--flag-h) + 1.5rem); }
-  .fx-map { display: block; height: auto; }
+  .fx-mapbox { height: auto; min-height: calc(var(--flag-h) + 1.5rem); overflow: hidden; }
+  .fx-map { display: block; height: auto; overflow: visible; }        /* land beyond the map's window runs on to the edge of the box */
   .fx-map path { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
   .fx-map-land { fill: #F7F4EA; stroke: #9AA8BF; stroke-width: .8; }
   .fx-map-it { fill: var(--gold); stroke: var(--ink); stroke-width: 1.6; }
@@ -1386,7 +1386,7 @@
     // a small country gets a ring round it, drawn so that it comes out round on the stretched map
     const at = (MAPS.r || {})[dd.a2], rx = 13 * (e - w) * 10 / 340, ring = at ? `<ellipse class="fx-map-ring" cx="${at[0]}" cy="${at[1]}" rx="${rx.toFixed(1)}" ry="${(rx * Math.cos((s + n) / 2 * Math.PI / 180)).toFixed(1)}"/>` : '';
     const rest = MAPS.s.filter(x => x[0] !== dd.a2).map(x => x[1]).join(''), it = (MAPS.s.find(x => x[0] === dd.a2) || ['', ''])[1];
-    return `<svg class="fx-map" viewBox="${Math.round((w + 180) * 10)} ${Math.round((90 - n) * 10)} ${(e - w) * 10} ${(n - s) * 10}" preserveAspectRatio="none" style="aspect-ratio:${r.toFixed(3)};width:min(100%, calc(var(--flag-h) * ${(1.45 * r).toFixed(3)}))" role="img" aria-label="A map of ${MAPS.n[dd.map]} with one country highlighted">
+    return `<svg class="fx-map" viewBox="${Math.round((w + 180) * 10)} ${Math.round((90 - n) * 10)} ${(e - w) * 10} ${(n - s) * 10}" preserveAspectRatio="none" style="aspect-ratio:${r.toFixed(3)};width:min(100%, calc(max(var(--flag-h) * 1.45, 35vh) * ${r.toFixed(3)}))" role="img" aria-label="A map with one country highlighted">
       <path class="fx-map-land" d="${rest}"/><path class="fx-map-it" d="${it}"/>${ring}</svg>`;
   }
 
@@ -2673,7 +2673,7 @@
       if (q.phase === 'ddOffer') { cap.textContent = 'One last question'; cap.classList.add('named'); app.querySelector('#fx-pos').textContent = 'Your choice'; }
       if (ddShown()) { const dd = S.round[S.i].dd, over = q.phase === 'ddResult';        // the map takes the flag's place
         cap.textContent = over ? C[dd.a2].name : 'Which country is highlighted?'; cap.classList.toggle('named', over);
-        app.querySelector('#fx-pos').textContent = over ? coords(C[dd.a2]) : MAPS.n[dd.map]; }
+        app.querySelector('#fx-pos').textContent = over ? coords(C[dd.a2]) : 'Where in the world?'; }
       app.querySelector('#fx-panel').innerHTML = viewPanel();
       app.querySelector('#fx-log').innerHTML = viewLog();
       if (clockPhase()) { if (!clockId) { lastSecs = -1; clockId = setInterval(clockTick, 100); } clockTick(); } else clockStop();
