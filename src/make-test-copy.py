@@ -46,7 +46,7 @@ helper = """
     var e = s.log[s.log.length - 1]; if (e && e.ddPts) { s.score -= e.ddPts; delete e.ddPts; }
     f.render(); window.scrollTo(0, 0);
   };
-  document.body.appendChild(bar);
+  document.body.appendChild(bar); document.body.style.paddingBottom = '70px';
 })();
 </script>
 """
