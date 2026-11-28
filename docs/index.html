@@ -878,7 +878,7 @@
   /* The comeback bonus, from COMEBACK_FROM. When a month ends, the player with the fewest points among those who played
      Today's challenge on every single day of it starts the next month with +1,000 (each of them, if level). Worked out from
      the days' scores like everything else here. Returns month → [{ pid, name, avatar, pts, from }] for the months that begin with one. */
-  const COMEBACK_FROM = '2026-11', COMEBACK_PTS = 1000;
+  const COMEBACK_FROM = '2026-12', COMEBACK_PTS = 1000;      // December 2026 is the first month counted; the first head start opens January 2027
   const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${pad2(mo + 1)}`; };
   function comebacks(book, sk = streaksOf(book)) {
     const out = new Map(), now = todayKey().slice(0, 7);
