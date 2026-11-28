@@ -23,7 +23,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['name', 'avatar', 'score', 'streak', 'clock', 'perfect', 't', 'ms'])
           && d.keys().hasAll(['name', 'avatar', 'score', 'streak', 'clock', 'perfect', 't'])
           && goodName(d)
-          && d.score is int && d.score >= 0 && d.score <= 2300
+          && d.score is int && d.score >= 0 && d.score <= 2600
           && d.streak is int && d.streak >= 0 && d.streak <= 10
           && d.clock is bool && d.perfect is bool
           && d.t is int && d.t > 0
