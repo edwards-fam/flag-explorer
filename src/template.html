@@ -245,6 +245,7 @@
   .fx-map path { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
   .fx-map-land { fill: #F7F4EA; stroke: #9AA8BF; stroke-width: .8; }
   .fx-map-it { fill: var(--gold); stroke: var(--ink); stroke-width: 1.6; }
+  .fx-map-ring { fill: rgba(207, 174, 102, .22); stroke: var(--madder); stroke-width: 2; vector-effect: non-scaling-stroke; }
   /* Groups */
   .fx-group { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .85rem; border: 2px solid var(--rule); border-radius: 14px; }
   .fx-group.on { border-color: var(--gold); background: var(--gold-tint); }
@@ -1334,7 +1335,8 @@
   }
   /* Double Down, from DD_FROM. A player who risks the full wager on the final flag, names it and answers its bonus question
      may walk away or risk the same again on one last question: a map of a continent with one country picked out, and four
-     names to choose from. The country is never the final flag's own, never an island nation, and always large enough to see. */
+     names to choose from. The country is never the final flag's own and never an island nation, except on the map of the Caribbean, where the
+     islands are the question. Small countries are asked on closer maps and ringed so they can be found. */
   const DD_FROM = '2026-12-01', MAPS = D.m || null, DD_PTS = WAGERS[WAGERS.length - 1];
   const ddOn = () => !!MAPS && todayKey() >= DD_FROM;
   // MAPS.w are the maps (the six continents, then closer views of crowded parts), MAPS.k the continent each belongs to,
@@ -1367,9 +1369,11 @@
   // The map: every country in the continent's window, unlabelled, with one picked out.
   function ddMap(dd) {
     const [w, e, s, n] = MAPS.w[dd.map], r = (e - w) * Math.cos((s + n) / 2 * Math.PI / 180) / (n - s);
+    // a small country gets a ring round it, drawn so that it comes out round on the stretched map
+    const at = (MAPS.r || {})[dd.a2], rx = 13 * (e - w) * 10 / 340, ring = at ? `<ellipse class="fx-map-ring" cx="${at[0]}" cy="${at[1]}" rx="${rx.toFixed(1)}" ry="${(rx * Math.cos((s + n) / 2 * Math.PI / 180)).toFixed(1)}"/>` : '';
     const rest = MAPS.s.filter(x => x[0] !== dd.a2).map(x => x[1]).join(''), it = (MAPS.s.find(x => x[0] === dd.a2) || ['', ''])[1];
     return `<svg class="fx-map" viewBox="${Math.round((w + 180) * 10)} ${Math.round((90 - n) * 10)} ${(e - w) * 10} ${(n - s) * 10}" preserveAspectRatio="none" style="aspect-ratio:${r.toFixed(3)};width:min(100%, calc(var(--flag-h) * ${(1.45 * r).toFixed(3)}))" role="img" aria-label="A map of ${MAPS.n[dd.map]} with one country highlighted">
-      <path class="fx-map-land" d="${rest}"/><path class="fx-map-it" d="${it}"/></svg>`;
+      <path class="fx-map-land" d="${rest}"/><path class="fx-map-it" d="${it}"/>${ring}</svg>`;
   }
 
   // The deck. This device remembers the order in which flags were last shown. Flags never shown come first, then the

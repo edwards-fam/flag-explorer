@@ -16,7 +16,7 @@ const data = JSON.stringify({ c: rows, f: flags, s: subs, m: maps }).replace(/</
 let tpl = fs.readFileSync('template.html', 'utf8');
 if (!tpl.includes('/*__DATA__*/null')) throw new Error('data marker missing from template.html');
 tpl = tpl.replace('/*__DATA__*/null', () => data);
-const stripDebug = html => html.replace(/\n\s*window\.__fx = .*\n/, '\n');
+const stripDebug = html => process.env.FX_KEEP_DEBUG ? html : html.replace(/\n\s*window\.__fx = .*\n/, '\n');
 
 if (mode === 'artifact') {
   const out = args[args.indexOf('--artifact') + 1];

@@ -11,10 +11,17 @@ const countries = JSON.parse(fs.readFileSync('countries.json', 'utf8')), byA2 = 
 const num2a2 = Object.fromEntries(wc.filter(c => c.ccn3).map(c => [c.ccn3, c.cca2]));
 // The maps, each a window in degrees: west, east, south, north. The first six are the game's continents in order; after
 // them come closer views of crowded parts. KIND says which continent each belongs to, NAMES what the game calls it.
-const WIN = [[-20, 53, -36, 38], [25, 150, -11, 56], [-25, 45, 34, 72], [-170, -50, 5, 84], [-82, -34, -56, 13], [110, 180, -48, 0], [-119, -59, 6, 33]];
-const KIND = [0, 1, 2, 3, 4, 5, 3], NAMES = ['Africa', 'Asia', 'Europe', 'North America', 'South America', 'Oceania', 'Central America'];
+const WIN = [[-20, 53, -36, 38], [25, 150, -11, 56], [-25, 45, 34, 72], [-170, -50, 5, 84], [-82, -34, -56, 13], [110, 180, -48, 0], [-119, -59, 6, 33],
+  [-6, 17, 42, 55], [12, 30, 35, 48], [25, 60, 12, 40], [-19, 6, 3, 18], [-86, -58, 9, 28]];
+const KIND = [0, 1, 2, 3, 4, 5, 3, 2, 2, 1, 0, 3];
+const NAMES = ['Africa', 'Asia', 'Europe', 'North America', 'South America', 'Oceania', 'Central America', 'Western Europe', 'The Balkans', 'The Middle East', 'West Africa', 'The Caribbean'];
+const CARIB = 11;        // on the Caribbean map the island nations are asked too: the one exception to "no islands"
 const X = lon => Math.round((lon + 180) * 10), Y = lat => Math.round((90 - lat) * 10);
 const feats = feature(topo, topo.objects.countries).features;
+// the small Caribbean island nations are missing from the 1:110m data: take just those from the 1:50m data
+{ const t50 = JSON.parse(fs.readFileSync(path.join(dir, 'node_modules/world-atlas/countries-50m.json'), 'utf8')), have = new Set(feats.map(f => num2a2[String(f.id).padStart(3, '0')]));
+  for (const f of feature(t50, t50.objects.countries).features) { const a2 = num2a2[String(f.id).padStart(3, '0')], c = byA2[a2]; if (c && c.sub === 'Caribbean' && !have.has(a2)) feats.push(f); } }
+const rings = {}, scale = {};
 const shapes = [], eligible = WIN.map(() => []);
 for (const f of feats) {
   const a2 = num2a2[String(f.id).padStart(3, '0')] || '';
@@ -32,22 +39,27 @@ for (const f of feats) {
     d += 'z';
   }
   shapes.push([byA2[a2] ? a2 : '', d]);
-  // can it be the question? In the game, with a land border, and on a map of its continent where it is big enough to see
-  const c = byA2[a2]; if (!c || !c.borders.length || a2 === 'RU') continue;
+  // can it be the question? In the game, with a land border (or on the Caribbean map), on a map of its continent where it can be seen
+  const c = byA2[a2]; if (!c || a2 === 'RU' || a2 === 'LK') continue;        // Sri Lanka is an island, whatever its border list says
+  const ringArea = r => { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return Math.abs(a); };
+  const main = polys.map(p => p[0]).sort((a, b) => ringArea(b) - ringArea(a))[0];        // the mainland decides whether a country is on a map (France without French Guiana)
   WIN.forEach(([w, e, s, n], wi) => {
     if (KIND[wi] !== c.cont) return;
+    const carib = wi === CARIB && c.sub === 'Caribbean';
+    if (!c.borders.length && !carib) return;
     const mid = (s + n) / 2 * Math.PI / 180, k = 340 / ((e - w) * Math.cos(mid));       // pixels per degree of latitude on a 340-pixel-wide map
     let area = 0, inside = 0, total = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const poly of polys) { const ring = poly[0]; let a = 0;
+    for (const ring of (carib ? polys.map(p => p[0]) : [main])) { let a = 0;
       for (let i = 0; i < ring.length - 1; i++) { const [ax, ay] = ring[i], [bx, by] = ring[i + 1]; a += (ax * by - bx * ay) * Math.cos(mid);
         total++; if (ax >= w && ax <= e && ay >= s && ay <= n) { inside++; x0 = Math.min(x0, ax); x1 = Math.max(x1, ax); y0 = Math.min(y0, ay); y1 = Math.max(y1, ay); } }
       area += Math.abs(a) / 2; }
-    const px = area * k * k, wide = (x1 - x0) * Math.cos(mid) * k, tall = (y1 - y0) * k;
-    if (inside / total >= 0.85 && px >= 70 && Math.min(wide, tall) >= 6) eligible[wi].push(a2);
+    const px = area * k * k, wide = (x1 - x0) * Math.cos(mid) * k, tall = (y1 - y0) * k, small = Math.min(wide, tall) < 13 || px < 220;
+    const ok = inside / total >= 0.85 && (carib || (px >= 30 && Math.min(wide, tall) >= 3.2));
+    // asked on the closest map it qualifies for; a small one gets a ring round it so it can be found
+    if (ok && (!scale[a2] || k > scale[a2][1])) { scale[a2] = [wi, k]; if (small) rings[a2] = [X((x0 + x1) / 2), Y((y0 + y1) / 2)]; else delete rings[a2]; }
   });
 }
-// a country shown on a closer map is asked there, not on the wider one
-for (let wi = 6; wi < WIN.length; wi++) eligible[KIND[wi]] = eligible[KIND[wi]].filter(a => !eligible[wi].includes(a));
-fs.writeFileSync('maps.json', JSON.stringify({ w: WIN, k: KIND, n: NAMES, s: shapes, e: eligible }));
+for (const [a2, [wi]] of Object.entries(scale)) eligible[wi].push(a2);
+fs.writeFileSync('maps.json', JSON.stringify({ w: WIN, k: KIND, n: NAMES, s: shapes, e: eligible, r: rings }));
 console.log('maps.json', (fs.statSync('maps.json').size / 1024).toFixed(0) + ' KB', '| shapes', shapes.length, '| eligible', eligible.map((l, i) => `${i}:${l.length}`).join(' '));
-console.log(eligible.map(l => l.join(' ')).join('\n'));
+console.log(eligible.map((l, i) => NAMES[i] + ': ' + l.join(' ')).join('\n')); console.log('ringed:', Object.keys(rings).join(' '));
