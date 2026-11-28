@@ -277,6 +277,20 @@
   .pp-cover.reverse { --pp-navy: #0F4A47; color: #E9D8A6; background: radial-gradient(120% 90% at 70% 15%, rgba(255, 255, 255, .12), transparent 60%), linear-gradient(270deg, rgba(0, 0, 0, .4) 0, transparent 6%), linear-gradient(200deg, #1A6B66, #0B3936); }
   .pp-cover.reverse .pp-emblem { transform: scaleX(-1); }
   .pp-cover.reverse.done { box-shadow: inset 0 0 0 5px #0F4A47, inset 0 0 0 6.5px #E9D8A6; }
+  /* Double Down: the offer takes the flag's place with a title card in midnight and gold foil */
+  .fx-ddbox { position: relative; overflow: hidden; height: auto; min-height: calc(var(--flag-h) + 1.5rem);
+    background: radial-gradient(120% 90% at 30% 10%, rgba(232, 201, 118, .22), transparent 60%), linear-gradient(160deg, #1D2A4D, #0B1120);
+    box-shadow: inset 0 0 0 4px #0E1528, inset 0 0 0 5.5px #C9A44E, inset 0 0 0 8px #0E1528, inset 0 0 0 8.8px rgba(201, 164, 78, .55); }
+  .fx-ddbox::after { content: ''; position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 42%, rgba(255, 240, 200, .45) 50%, transparent 58%);
+    transform: translateX(-70%); animation: pp-glint 3.6s ease-in-out .4s infinite; pointer-events: none; }
+  .fx-ddtitle { display: flex; flex-direction: column; align-items: center; padding: 1.1rem .5rem 1.2rem; text-align: center; animation: fx-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .fx-ddtitle b { font-family: var(--font-display); font-weight: 700; font-size: clamp(3rem, 15vw, 4.6rem); line-height: .92; letter-spacing: .05em; text-transform: uppercase;
+    background: linear-gradient(180deg, #FFF1C4 0%, #E8C976 38%, #B88D3C 72%, #F3DC9A 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .55)) drop-shadow(0 0 14px rgba(232, 201, 118, .35)); }
+  .fx-ddstar { color: #E8C976; font-size: 1.1rem; letter-spacing: .6em; margin-bottom: .35rem; }
+  .fx-ddstar::before { content: '★ '; } .fx-ddstar::after { content: ' ★'; }
+  .fx-ddstake { margin-top: .7rem; padding: .22rem .8rem; border: 1px solid rgba(232, 201, 118, .7); border-radius: 999px; color: #F3DC9A;
+    font-family: var(--font-data); font-weight: 600; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; }
   /* Double Down: the map */
   .fx-mapbox { height: auto; min-height: calc(var(--flag-h) + 1.5rem); }
   .fx-map { display: block; height: auto; }
@@ -507,7 +521,7 @@
   @keyframes fx-seal { 0% { transform: rotate(-3deg) scale(1.7); opacity: 0; } 100% { transform: rotate(-3deg) scale(1); opacity: 1; } }
   @keyframes fx-rise { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) {
-    .fx-stamp, .fx-perfect, .fx-flag, .pp-leaf.out, .pp-leaf.in, .fx-cheer, .fx-cheer-card, .fx-feat, .pp-cover.diamond::after { animation: none; }
+    .fx-stamp, .fx-perfect, .fx-flag, .pp-leaf.out, .pp-leaf.in, .fx-cheer, .fx-cheer-card, .fx-feat, .pp-cover.diamond::after, .fx-ddbox::after, .fx-ddtitle { animation: none; }
     .fx-opt, .fx-go, .fx-hint, button.fx-ava { transition: none; }
   }
 </style>
@@ -2222,6 +2236,12 @@
   const ddShown = () => !!S.q && (S.q.phase === 'dd' || S.q.phase === 'ddResult');
   function viewPlate() {
     const q = S.q, c = C[q.a2];
+    if (q.phase === 'ddOffer') return `<figure class="fx-plate">
+      <div class="flex justify-between gap-3 fx-label"><span>Bonus round</span><span id="fx-pos"></span></div>
+      <div class="fx-flagbox fx-ddbox" id="fx-ddbox"><div class="fx-ddtitle"><span class="fx-ddstar" aria-hidden="true">★</span><b>Double</b><b>Down</b><span class="fx-ddstake">Win or lose ${DD_PTS}</span></div></div>
+      <figcaption class="fx-caption" id="fx-cap"></figcaption>
+    </figure>
+    <div class="fx-perf" aria-hidden="true"></div>`;
     if (ddShown()) return `<figure class="fx-plate">
       <div class="flex justify-between gap-3 fx-label"><span>Double Down</span><span id="fx-pos"></span></div>
       ${S.limit ? `<div class="fx-clock" aria-hidden="true"><i id="fx-clock-bar"></i></div>` : ''}
@@ -2680,7 +2700,7 @@
       const q = S.q, c = C[q.a2], plate = app.querySelector('#fx-plate');
       app.querySelector('#fx-head').innerHTML = viewHead();
       // The plate is only rebuilt when the flag changes, so the image never flickers mid-question.
-      const pkey = S.i + q.a2 + (ddShown() ? '+dd' : '');
+      const pkey = S.i + q.a2 + (ddShown() ? '+dd' : q.phase === 'ddOffer' ? '+offer' : '');
       if (plate.dataset.key !== pkey) { plate.innerHTML = viewPlate(); plate.dataset.key = pkey; }
       const sealed = q.phase === 'wager', revealed = !sealed && q.phase !== 'guess', cap = app.querySelector('#fx-cap');
       plate.firstElementChild.classList.toggle('sealed', sealed);
@@ -2688,6 +2708,7 @@
       cap.textContent = sealed ? 'The final flag' : revealed ? c.name : S.reverse ? 'Which of these is its flag?' : 'Which country flies this flag?';
       cap.classList.toggle('named', revealed);
       app.querySelector('#fx-pos').textContent = revealed ? coords(c) : sealed ? 'Final flag' : 'Destination unknown';
+      if (q.phase === 'ddOffer') { cap.textContent = 'One last question'; cap.classList.add('named'); app.querySelector('#fx-pos').textContent = 'Your choice'; }
       if (ddShown()) { const dd = S.round[S.i].dd, over = q.phase === 'ddResult';        // the map takes the flag's place
         cap.textContent = over ? C[dd.a2].name : 'Which country is highlighted?'; cap.classList.toggle('named', over);
         app.querySelector('#fx-pos').textContent = over ? coords(C[dd.a2]) : MAPS.n[dd.map]; }

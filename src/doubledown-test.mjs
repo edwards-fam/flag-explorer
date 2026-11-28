@@ -61,7 +61,9 @@ await toFinal(A, 'free'); let s = await st(A); const before = s.score, flag = s.
 eq((await txt(A, '[data-act=next]')).trim(), 'Continue', 'after the wager and the bonus are won, the round goes on');
 await A.click('[data-act=next]'); s = await st(A); eq(s.q.phase, 'ddOffer', 'the offer'); eq(s.screen, 'play', 'still in the round');
 assert((await txt(A, '#fx-panel')).includes('Risk 250 more on one last question?') && (await txt(A, '#fx-panel')).includes('Walk away'), 'worded as a choice');
-await A.screenshot({ path: 'd1-offer.png' }); await overflow(A, 'offer');
+eq(await A.locator('#fx-ddbox').count(), 1, 'a Double Down title card takes the flag’s place'); eq(await A.locator('.fx-flag').count(), 0, 'the flag is gone');
+assert((await txt(A, '#fx-ddbox')).replace(/\s+/g, ' ').includes('DoubleDown') || (await txt(A, '#fx-ddbox')).includes('Double'), 'it says Double Down');
+await A.clock.runFor(700); await A.screenshot({ path: 'd1-offer.png' }); await overflow(A, 'offer');
 await A.click('[data-act=dd-yes]'); s = await st(A); eq(s.q.phase, 'dd', 'the question');
 eq(await A.locator('.fx-map .fx-map-it').count(), 1, 'a map with one country picked out'); eq(await A.locator('.fx-flag').count(), 0, 'in place of the flag');
 eq(await A.locator('.fx-map text').count(), 0, 'no labels on the map'); assert((await txt(A, '#fx-cap')).includes('Which country is highlighted?'), 'the question is asked');
