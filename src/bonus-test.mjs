@@ -55,6 +55,11 @@ const gaps = await B.evaluate(() => { const f = window.__fx, n = { BO: new Set()
 assert(gaps.BO.includes('capital') && gaps.BO.includes('capitalOf'), 'Bolivia now gets capital questions: ' + gaps.BO);
 assert(gaps.EG.includes('region') && !gaps.EG.includes('continent'), 'Egypt gets the region question, still not the continent: ' + gaps.EG);
 const bo = await B.evaluate(() => window.__fx.BONUS_MAKERS.capital(window.__fx.C.BO)); eq(bo.options[bo.answer], 'Sucre', 'Bolivia’s capital is Sucre'); assert(!bo.options.includes('La Paz'), 'with La Paz kept out of the choices');
+// from 1 December the region is not asked where the UN's grouping is debatable (Iran: Southern Asia by the UN, Western Asia to most)
+const kindsOf = p => p.evaluate(() => { const f = window.__fx, n = {}; for (const a of ['IR', 'AF', 'CY', 'AM', 'AZ', 'GE', 'SD', 'IN']) { n[a] = new Set(); for (let i = 0; i < 300; i++) n[a].add(f.buildRound([a])[0].bonus.kind); n[a] = [...n[a]].includes('region'); } return n; });
+const rOld = await kindsOf(B); assert(rOld.IR && rOld.SD, 'Iran was still asked its region in November');
+const B1 = await page('2026-12-01'), rNew = await kindsOf(B1);
+assert(['IR', 'AF', 'CY', 'AM', 'AZ', 'GE', 'SD'].every(a => !rNew[a]), 'the debatable regions are not asked from 1 December: ' + JSON.stringify(rNew)); assert(rNew.IN, 'India still gets the region question');
 // a player is not given the same kind twice running for a country
 const runs = await B.evaluate(() => {
   const f = window.__fx, seq = [];

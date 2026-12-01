@@ -1350,6 +1350,8 @@
   /* Bonus questions. From BQ_FROM there are eight kinds instead of four, wrong answers vary more, and a player is not given
      the kind of question they last had for a country (Today's challenge keeps one set of questions for everyone). */
   const BQ_FROM = '2026-11-19';
+  // From REGION_FROM the region is not asked where the UN's grouping and everyday usage disagree (Iran is in the UN's Southern Asia; most would say Western Asia)
+  const REGION_FROM = '2026-12-01', REGION_MOOT = ['IR', 'AF', 'CY', 'AM', 'AZ', 'GE', 'SD'];
   const MOST_FROM = '2026-11-21';                  // the population comparison leaves the flag's own country out from this day
   const CAPOF_FROM = '2026-11-20';                 // the capital question the other way round asks about a neighbour from this day
   const bqOn = () => todayKey() >= BQ_FROM;
@@ -1373,7 +1375,7 @@
       // for this country are passed over while another will do.
       const on = bqOn();
       const can = { capital: on ? capOK(c) || a2 === 'BO' : capOK(c), continent: !NO_CONT_Q.has(a2), population: true, neighbour: c.borders.length > 0,
-        capitalOf: todayKey() >= CAPOF_FROM || capOK(c) || a2 === 'BO', borders: true, region: !!SUBS[c.sub] && !CONTS.includes(SUBS[c.sub]) && (todayKey() < MOST_FROM || plain(SUBS[c.sub]) !== plain(c.name)), most: true };      // Micronesia is in Micronesia: not asked
+        capitalOf: todayKey() >= CAPOF_FROM || capOK(c) || a2 === 'BO', borders: true, region: !!SUBS[c.sub] && !CONTS.includes(SUBS[c.sub]) && (todayKey() < MOST_FROM || plain(SUBS[c.sub]) !== plain(c.name)) && (todayKey() < REGION_FROM || !REGION_MOOT.includes(a2)), most: true };      // Micronesia is in Micronesia: not asked
       const ok = t => kinds.includes(t) && can[t], last = (seen[a2] || []).slice(-2), fresh = t => ok(t) && !last.includes(t);
       let k = bag.findIndex(fresh);
       if (k < 0) k = bag.findIndex(ok);
