@@ -43,6 +43,7 @@ await wager(p,250); s = await st(p); eq(s.q.phase,'guess','guess after wager'); 
 await p.click('[data-id=fifty]',{force:true}).catch(()=>{}); eq((await st(p)).q.hints.length,0,'hint refused on wagered flag');
 await pickFlag(p,true); eq(await score(p),1460,'wager won'); eq(await p.locator('canvas').count(),0,'no confetti before the last answer'); await p.waitForTimeout(350); await p.screenshot({path:'u5-wager-won.png'});
 await p.click('[data-act=bonus]'); await pickBonus(p,true); await p.click('[data-act=next]');
+if ((await st(p)).q.phase === 'ddOffer') await p.click('[data-act=dd-no]');        // from 1 December a won 250 wager and bonus bring the Double Down offer: walk away
 s = await st(p); eq(s.screen,'end','ended'); eq(s.score,1510,'final'); eq(s.place,1,'placed'); eq(await p.locator('canvas').count(),1,'confetti on the results screen');
 const tot = await p.evaluate(()=>window.__fx.totals(window.__fx.state.log)); console.log('totals', JSON.stringify(tot));
 eq(tot.base-tot.cost+tot.bonus+tot.streak+tot.speed+tot.wager, 1510, 'breakdown adds up'); eq(tot.streak,30,'streak total'); eq(tot.wager,250,'wager total');
