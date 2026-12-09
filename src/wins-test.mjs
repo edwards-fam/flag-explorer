@@ -221,5 +221,12 @@ eq(tie, 'Alex,Robin', 'level on the fewest points, each gets the head start');
 const none = await K.evaluate(() => { const b = new Map(); for (let d = 1; d <= 30; d++) b.set(`2026-12-${String(d).padStart(2, '0')}`, [{ name: 'Alex', score: 100, t: d }]); return window.__fx.comebacks(b).size; });
 eq(none, 0, 'nobody played every day: no bonus');
 
+// ---- 5. record scores: each player's best finished day, highest first, the faster time ahead when level
+const recs = await K.evaluate(() => { const b = new Map([['2026-12-01', [{ name: 'Alex', score: 1930, ms: 60000, t: 1 }, { name: 'Robin', score: 2180, ms: 90000, t: 2 }]], ['2026-12-02', [{ name: 'Alex', score: 2180, ms: 70000, t: 3 }, { name: 'Robin', score: 900, ms: 50000, t: 4 }, { name: 'Casey', score: 2180, ms: 95000, t: 5 }]]]);
+  return window.__fx.dayRecords(b).map(r => `${r.name} ${r.score} ${r.date.slice(8)}`).join(' | '); });
+eq(recs, 'Alex 2180 02 | Robin 2180 01 | Casey 2180 02', 'one line each, the best day, the faster time first');
+await openWins(K); eq(await K.locator('#fx-records li').count() > 0, true, 'the Daily wins screen lists the record scores'); assert((await txt(K, '#fx-records')).includes('2,180'), 'and says the most a day can score');
+await K.screenshot({ path: 'v10-records.png', fullPage: true }); await overflow(K, 'records');
+
 await browser.close(); mock.close();
 console.log(errors.length ? errors.join('\n') : 'DAILY WINS CHECKS PASSED');

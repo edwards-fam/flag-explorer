@@ -342,7 +342,7 @@
   .fx-hrow.hot { background: var(--gold-tint); border-radius: 10px; }
   .fx-hrow.empty { color: var(--ink-soft); }
   .fx-day { display: grid; width: 100%; grid-template-columns: 5.4rem minmax(0, 1fr) auto; align-items: baseline; column-gap: .65rem; padding: .45rem .5rem; text-align: left; color: inherit; background: none; border-radius: 10px; }
-  #fx-days li + li { border-top: 1px solid var(--rule); }
+  #fx-days li + li, #fx-records li + li { border-top: 1px solid var(--rule); }
   .fx-day[aria-pressed="true"] { background: var(--gold-tint); }
 
   /* Game choices on the second screen */
@@ -1936,6 +1936,18 @@
       <ol class="mt-1">${hall.map((g, i) => { const d = new Date(g.t); return `<li class="flex items-center gap-2 py-1"><span class="fx-hrank" style="width:2.2rem">${ordinal(i + 1)}</span><span aria-hidden="true">${esc(g.avatar || '')}</span><b class="font-medium fx-clip whitespace-nowrap min-w-0 flex-1">${esc(g.name)}</b><span class="fx-label">${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}</span></li>`; }).join('')}</ol>
       <p class="text-sm text-ink-soft mt-1">Complete all four passport levels, Expert, Gold, Platinum and Diamond, to join them.</p></div>`;
   }
+  // Record scores: each player's best finished day in Today's challenge, highest first; level on points, the faster time, then the earlier day.
+  function dayRecords(book = daysBook()) {
+    const best = new Map();
+    for (const [date, rows] of book) for (const r of rows) { const k = pidOf(r.name), e = { ...r, date }, b = best.get(k); if (!b || byScore(e, b) < 0) best.set(k, e); }
+    return [...best.values()].sort((a, b) => byScore(a, b) || (a.date < b.date ? -1 : 1));
+  }
+  function recordsHTML(book) {
+    const list = dayRecords(book).slice(0, 5); if (!list.length) return '';
+    return `<div class="mt-6" id="fx-records"><p class="fx-label">🏅 Record scores · Today's challenge</p>
+      <ol class="mt-1">${list.map((r, i) => `<li class="flex items-center gap-2 py-1.5"><span class="fx-hrank" style="width:2.2rem">${ordinal(i + 1)}</span><span aria-hidden="true">${esc(r.avatar || '')}</span><span class="min-w-0 flex-1"><b class="font-medium fx-clip whitespace-nowrap block">${esc(r.name)}${crown(r.name) ? ' 👑' : ''}</b><span class="fx-label block">${dayLabel(r.date)}${keyDate(r.date).getFullYear() !== keyDate(todayKey()).getFullYear() ? ' ' + keyDate(r.date).getFullYear() : ''}${Number.isFinite(r.ms) ? ' · ' + timeText(r.ms) : ''}</span></span><span class="fx-num text-lg">${fmt(r.score)}</span></li>`).join('')}</ol>
+      <p class="text-sm text-ink-soft mt-1">Each player's best day. The most a day can score is ${fmt(1680 + WAGERS[WAGERS.length - 1] + (ddOn() ? DD_PTS : 0))}.</p></div>`;
+  }
   // The daily wins: who has won Today's challenge most often, this month and since the start
   const nameList = list => { const n = list.map(e => esc(e.name)); return n.length < 3 ? n.join(' and ') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]; };
   function viewWins() {
@@ -1974,6 +1986,7 @@
       ${lastMonth ? `<p class="text-sm text-center mt-1" id="fx-wins-last">${lastMonth}</p>` : ''}
       ${!all && (comebacks(book).get(month) || []).length ? `<p class="text-sm text-center mt-1" id="fx-comeback">🍀 Lucky Loser: ${nameList(comebacks(book).get(month))} played every day last month and ${comebacks(book).get(month).length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(COMEBACK_PTS)}.</p>` : ''}
       ${recent ? `<p class="fx-label mt-6">Recent winners</p><ul class="mt-1" id="fx-days">${recent}</ul>` : ''}
+      ${recordsHTML(book)}
       ${hallOfFame()}
       ${share}
       ${family() ? `<p class="text-sm text-ink-soft text-center mt-4" id="fx-cloud-note" role="status">${cloudNote()}</p>` : ''}
@@ -2889,6 +2902,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => ({ S, P, M }));
   if (hot && hot.ready) hot.ready(data => boot(data || liveSaved())); else boot((hot && hot.data) || liveSaved());
 
-  window.__fx = { newRound, answer, answerBonus, beginBonus, setWager, next, render, ddMake, ddOn, MAPS, comebacks, SUBS, BONUS_MAKERS, bqSeen, revs, grandList, streaksOf, tier, plats, diams, coverHTML, showGroup, playedToday, groups, stampNote, ppLinkText, owed, timeText, dayWinners, DAY_CLOCK, DAY_CLOCK_FROM, byScore, experts, achieved, newMarks, stillMissing, passportDone, featsOn, CONT_CODES, POOL, dayText, winsTable, daysBook, dayShift, family, cloudSync, cloudState, pidOf, perfects, deck, markSeen, seenList, get match() { return M; }, standings, fitOpts, get sound() { return { ac, master, keepAlive, IOS }; }, ppPages, flagWorth, streakBonus, speedBonus, totals, entryTotal, get state() { return S; }, get player() { return P; }, get opts() { return O; }, C, POOLS, KNOWN, buildRound, tableRows, stamps, todayKey, AVATARS };
+  window.__fx = { dayRecords, newRound, answer, answerBonus, beginBonus, setWager, next, render, ddMake, ddOn, MAPS, comebacks, SUBS, BONUS_MAKERS, bqSeen, revs, grandList, streaksOf, tier, plats, diams, coverHTML, showGroup, playedToday, groups, stampNote, ppLinkText, owed, timeText, dayWinners, DAY_CLOCK, DAY_CLOCK_FROM, byScore, experts, achieved, newMarks, stillMissing, passportDone, featsOn, CONT_CODES, POOL, dayText, winsTable, daysBook, dayShift, family, cloudSync, cloudState, pidOf, perfects, deck, markSeen, seenList, get match() { return M; }, standings, fitOpts, get sound() { return { ac, master, keepAlive, IOS }; }, ppPages, flagWorth, streakBonus, speedBonus, totals, entryTotal, get state() { return S; }, get player() { return P; }, get opts() { return O; }, C, POOLS, KNOWN, buildRound, tableRows, stamps, todayKey, AVATARS };
 })();
 </script>
