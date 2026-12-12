@@ -83,7 +83,7 @@ putDay(famFid, DAY, { name: 'Casey', score: 1200, t: t0 + 1 }); putDay(golfFid, 
 await A.click('#fx-setup [type=submit]'); await A.waitForFunction(() => window.__fx.state.screen === 'rules');
 const score = await round(A, 'daily'); await sync(A);
 eq(dayDoc(famFid, DAY, 'alex') && dayDoc(famFid, DAY, 'alex').score, score, 'the challenge reaches the family'); eq(dayDoc(golfFid, DAY, 'alex') && dayDoc(golfFid, DAY, 'alex').score, score, 'and the golf group');
-await A.click('[data-act=choose]'); await round(A, 'free'); await sync(A);
+await A.click('[data-act=choose]'); await round(A, 'free'); assert((await txt(A, '#fx-ingroup')).includes('Golf buddies'), 'the game names the group on show under the player'); await A.screenshot({ path: 'g3-ingroup.png' }); await overflow(A, 'group under the name'); await sync(A);
 eq(tableDocs(golfFid, 'world').length + tableDocs(golfFid, 'known').length, 1, 'a free-play score after joining goes to the new group');
 eq(tableDocs(famFid, 'world').length + tableDocs(famFid, 'known').length, 2, 'and to the family (next to Casey’s)');
 

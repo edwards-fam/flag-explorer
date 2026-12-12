@@ -2235,7 +2235,7 @@
         <div class="flex items-center justify-between gap-3 mt-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="fx-ava" style="--s:2.75rem" aria-hidden="true">${esc(P.avatar)}</span>
-            <p class="fx-word fx-clip min-w-0">${esc(P.name)}</p>
+            <div class="min-w-0"><p class="fx-word fx-clip min-w-0">${esc(P.name)}</p>${groups().length > 1 && family() && !S.party ? `<p class="fx-label fx-clip whitespace-nowrap" id="fx-ingroup" title="The group whose scoreboards are on show. Your score counts in every group you play in.">👥 ${esc(family().name)}</p>` : ''}</div>
           </div>
           <dl class="flex gap-5 text-right">
             <div><dt class="fx-label">Score</dt><dd class="fx-num mt-0.5">${fmt(S.score)}</dd></div>
