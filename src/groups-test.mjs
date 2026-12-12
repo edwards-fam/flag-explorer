@@ -74,6 +74,7 @@ eq(await A.evaluate(() => window.__fx.family().name), 'Golf buddies', 'the new g
 assert((await txt(A, '.fx-band')).includes('Your groups') && (await txt(A, '.fx-band')).includes('This device plays in 2'), 'the screen lists the groups');
 eq(await A.locator('#fx-groups .fx-group').count(), 2, 'both groups listed'); eq((await txt(A, '#fx-groups .fx-group.on')).includes('Golf buddies'), true, 'the one on show is marked');
 eq(tableDocs(golfFid, 'world').length, 0, 'scores from before joining stay out of the new group');
+eq(await A.evaluate(() => window.__fx.tableRows('world').length), 0, 'and the new group’s high scores start empty on this device too'); assert(await A.evaluate(() => window.__fx.daysBook().size) === 0, 'as do its daily wins');
 await A.screenshot({ path: 'g2-groups.png', fullPage: true }); await overflow(A, 'groups');
 await A.click('[data-act=back]'); assert((await txt(A)).includes('Your 2 groups'), 'the first screen says so');
 

@@ -826,7 +826,8 @@
     if (table === 'daily') {      // in a group, the group's copy of a player's score is the one that counts, wherever it was played
       const theirs = groupToday(f), d = dailyData();
       local = f ? d.rows.filter(r => !r.cloud && !theirs.some(c => pidOf(c.name) === pidOf(r.name))) : d.rows; shared = theirs;
-    } else { local = store.get('fx-tables', {})[table] || []; shared = cache && cache.fid === f.fid ? cache[table] || [] : []; }
+    } else { const since = (f && f.since) || 0;        // a group shows this device's scores from the moment it joined, which is what the group is sent
+      local = (store.get('fx-tables', {})[table] || []).filter(r => !since || (r && r.t >= since)); shared = cache && cache.fid === f.fid ? cache[table] || [] : []; }
     const seen = new Set(), rows = [];
     for (const r of [...local, ...shared]) {         // the family's rows include this device's own once they have been sent, so each is counted once
       if (!r || !r.name || (table !== 'daily' && !(r.score > 0))) continue;
@@ -863,7 +864,7 @@
     for (const date of [...new Set([...Object.keys(shared), ...Object.keys(own)])].sort()) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date >= today) continue;
       // In a family the family's copy is the record. This device's own rows are added only while they can still be sent up.
-      const mine = !f || date >= recent ? own[date] || [] : [], seen = new Set(), rows = [];
+      const mine = !f || (date >= recent && date >= dayKey(new Date(f.since || 0))) ? own[date] || [] : [], seen = new Set(), rows = [];
       for (const r of [...((shared[date] && shared[date].rows) || []), ...mine]) { if (!r || !r.name || !Number.isFinite(r.score)) continue; const k = pidOf(r.name); if (!seen.has(k)) { seen.add(k); rows.push(r); } }
       if (rows.length) book.set(date, rows);
     }
