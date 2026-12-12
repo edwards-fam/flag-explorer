@@ -1746,6 +1746,7 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline justify-between gap-3"><p class="fx-label">${crown(P.name) ? 'Grand Explorer 👑' : 'Explorer'}</p>${muteBtn()}</div>
           <h1 class="fx-h text-4xl fx-clip whitespace-nowrap">${esc(P.name)}</h1>
+          ${groups().length > 1 && family() ? `<p class="fx-label fx-clip whitespace-nowrap" id="fx-ingroup-home" title="The group whose scoreboards are on show. Your score counts in every group you play in.">👥 ${esc(family().name)}</p>` : ''}
         </div>
       </div>`;
 
