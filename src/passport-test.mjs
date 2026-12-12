@@ -125,6 +125,8 @@ await G.click('[data-act=cheer-close]'); await G.evaluate(() => window.__fx.clou
 const feats = await fx(F, 'featsOn', '2026-10-12'); eq(feats.map(x => x.key).join(), 'world', 'a full passport on the day is reported on its own, without the continents it finished');
 const H = await mk('H', { cloud: true }); await join(H, 'passport-family'); await H.evaluate(() => window.__fx.cloudSync()); await H.waitForFunction(() => !window.__fx.cloudState.busy);
 const people = await fx(H, 'featsOn', '2026-10-11'); eq(people.map(x => `${x.name} ${x.key}`).join(), 'Morgan c0', 'a device that never had the player still knows its milestones');
+// this device's own rows for 11 October were put there by the test before it joined; a group only shows a device's days from the day it joined, so mark it as a member since the start
+await F.evaluate(() => { const g = JSON.parse(localStorage.getItem('fx-groups')); for (const x of g) x.since = 0; localStorage.setItem('fx-groups', JSON.stringify(g)); const f = JSON.parse(localStorage.getItem('fx-family')); f.since = 0; localStorage.setItem('fx-family', JSON.stringify(f)); });
 const text = await F.evaluate(() => window.__fx.dayText('2026-10-11'));
 assert(text.includes('🗺️ Morgan completed Africa!'), 'the day summary names the milestone: ' + text.split('\n').slice(0, 6).join(' / '));
 
