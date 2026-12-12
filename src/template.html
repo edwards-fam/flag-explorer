@@ -1037,6 +1037,13 @@
     store.set('fx-groups', [g]); store.set('fx-family', g);
   }
   function showGroup(fid) { const g = groups().find(x => x.fid === fid); if (g) store.set('fx-family', g); return g; }
+  // A group's name is only this device's label for it; the code, and so the group itself, is untouched.
+  function renameGroup(fid, name) {
+    name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 24); if (!name) return false;
+    const all = groups().map(g => g.fid === fid ? { ...g, name } : g); store.set('fx-groups', all);
+    const f = family(); if (f && f.fid === fid) store.set('fx-family', all.find(g => g.fid === fid));
+    return true;
+  }
   function leaveGroup(fid) {
     const rest = groups().filter(g => g.fid !== fid);
     for (const key of GROUP_CACHES) store.set(gkey(key, fid), null);
@@ -1766,8 +1773,13 @@
           <p class="text-sm text-madder mt-1 min-h-[1.25rem]" id="fx-code-err" role="alert"></p>
           <button type="submit" class="${more ? 'fx-pick w-full' : 'fx-go'} mt-2" id="fx-join-btn">${more ? 'Join this group too' : 'Join'}</button>
         </form>`;
-    const list = all.map(g => `<li class="fx-group ${g.fid === f.fid ? 'on' : ''}">
-          <div class="min-w-0"><b class="font-semibold fx-clip whitespace-nowrap block">${esc(g.name || 'Family')}</b><span class="fx-label" style="overflow-wrap:anywhere">Code <span ${g.fid === f.fid ? 'id="fx-code-shown"' : ''}>${esc(g.code)}</span></span></div>
+    const list = all.map(g => S.renaming === g.fid ? `<li class="fx-group ${g.fid === f.fid ? 'on' : ''}">
+          <div class="min-w-0 flex-1"><label class="fx-label block" for="fx-rename">Name for this group, as you will see it</label>
+            <input class="fx-input mt-1" id="fx-rename" type="text" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(S.rename != null ? S.rename : g.name || 'Family')}">
+            <div class="flex items-center gap-4 mt-2"><button class="fx-pick" style="padding:.35rem .8rem" data-act="group-rename-save" data-v="${g.fid}">Save name</button><button class="fx-quiet" data-act="group-rename-cancel">Cancel</button></div></div>
+        </li>` : `<li class="fx-group ${g.fid === f.fid ? 'on' : ''}">
+          <div class="min-w-0"><b class="font-semibold fx-clip whitespace-nowrap block">${esc(g.name || 'Family')}</b><span class="fx-label" style="overflow-wrap:anywhere">Code <span ${g.fid === f.fid ? 'id="fx-code-shown"' : ''}>${esc(g.code)}</span></span>
+            <button class="fx-quiet block" style="padding:0" data-act="group-rename" data-v="${g.fid}">Rename</button></div>
           <div class="flex flex-col items-end gap-1 flex-none">${g.fid === f.fid ? '<span class="fx-pill">Showing</span>' : `<button class="fx-pick" style="padding:.35rem .8rem" data-act="group" data-v="${g.fid}">Show</button>`}${leave(g)}</div>
         </li>`).join('');
     return `<main class="fx-sheet mx-auto max-w-xl">
@@ -2721,6 +2733,7 @@
     }
     if (ev.target.id === 'fx-code') { S.code = ev.target.value; app.querySelector('#fx-code-err').textContent = ''; return; }
     if (ev.target.id === 'fx-gname') { S.gname = ev.target.value; return; }
+    if (ev.target.id === 'fx-rename') { S.rename = ev.target.value; return; }
     if (ev.target.id !== 'fx-name') return;
     if (S.claim) { S.claim = null; S.name = ev.target.value; render(false); const box = app.querySelector('#fx-name'); box.focus(); box.setSelectionRange(box.value.length, box.value.length); return; }
     S.name = ev.target.value;
@@ -2816,6 +2829,9 @@
       leaveGroup(fid); S.confirmLeave = false; cloudState.ok = null; cloudState.problems = [];
       render(false); if (family()) cloudSync(); return;
     }
+    if (act === 'group-rename') { S.renaming = el.dataset.v; S.rename = null; S.confirmLeave = false; SFX.tap(); render(false); const i = document.getElementById('fx-rename'); if (i) { i.focus(); i.select(); } return; }
+    if (act === 'group-rename-cancel') { S.renaming = null; S.rename = null; render(false); return; }
+    if (act === 'group-rename-save') { const i = document.getElementById('fx-rename'); if (renameGroup(el.dataset.v, i ? i.value : S.rename)) { S.renaming = null; S.rename = null; SFX.tap(); } render(false); return; }
     if (act === 'group') { showGroup(el.dataset.v); S.confirmLeave = false; S.shareDay = null; SFX.tap(); cloudState.at = 0; render(false); cloudSync(); return; }
     if (act === 'claim-no') { S.claim = null; S.name = ''; render(false); app.querySelector('#fx-name').focus(); return; }
     if (act === 'rules-back') { S.screen = 'start'; return go(); }

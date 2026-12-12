@@ -72,6 +72,16 @@ const gs = await A.evaluate(() => JSON.parse(localStorage.getItem('fx-groups')))
 eq(gs.map(g => g.name).join(), 'Family,Golf buddies', 'two groups'); assert(gs[1].since > 0, 'the new group starts now');
 eq(await A.evaluate(() => window.__fx.family().name), 'Golf buddies', 'the new group is the one on show');
 assert((await txt(A, '.fx-band')).includes('Your groups') && (await txt(A, '.fx-band')).includes('This device plays in 2'), 'the screen lists the groups');
+// a group's name can be changed on this device; its code and its place in the list stay as they were
+{ const before = await A.evaluate(() => JSON.parse(localStorage.getItem('fx-groups')).map(g => g.fid + g.code).join());
+  await A.locator('#fx-groups li', { hasText: 'Family' }).locator('[data-act=group-rename]').click(); await A.screenshot({ path: 'g2-rename.png' });
+  await A.fill('#fx-rename', '  Home   crew  '); await A.click('[data-act=group-rename-save]');
+  assert((await txt(A, '#fx-groups')).includes('Home crew') && !(await A.locator('#fx-rename').count()), 'the first group is renamed');
+  eq(await A.evaluate(() => JSON.parse(localStorage.getItem('fx-groups')).map(g => g.fid + g.code).join()), before, 'renaming leaves the codes alone');
+  await A.locator('#fx-groups li', { hasText: 'Home crew' }).locator('[data-act=group-rename]').click(); await A.fill('#fx-rename', ''); await A.click('[data-act=group-rename-save]');
+  assert(await A.locator('#fx-rename').count() === 1, 'an empty name is not saved'); await A.click('[data-act=group-rename-cancel]');
+  await A.locator('#fx-groups li', { hasText: 'Home crew' }).locator('[data-act=group-rename]').click(); await A.fill('#fx-rename', 'Family'); await A.click('[data-act=group-rename-save]'); await overflow(A, 'rename'); }
+
 eq(await A.locator('#fx-groups .fx-group').count(), 2, 'both groups listed'); eq((await txt(A, '#fx-groups .fx-group.on')).includes('Golf buddies'), true, 'the one on show is marked');
 eq(tableDocs(golfFid, 'world').length, 0, 'scores from before joining stay out of the new group');
 eq(await A.evaluate(() => window.__fx.tableRows('world').length), 0, 'and the new group’s high scores start empty on this device too'); assert(await A.evaluate(() => window.__fx.daysBook().size) === 0, 'as do its daily wins');
