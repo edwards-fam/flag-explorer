@@ -789,7 +789,7 @@
       const theirs = groupToday(f), d = dailyData();
       local = f ? d.rows.filter(r => !r.cloud && !theirs.some(c => pidOf(c.name) === pidOf(r.name))) : d.rows; shared = theirs;
     } else { const since = (f && f.since) || 0;        // a group shows this device's scores from the moment it joined, which is what the group is sent
-      local = (store.get('fx-tables', {})[table] || []).filter(r => r && (!since || r.t >= since) && (!f || !r.g || r.g === f.fid)); shared = cache && cache.fid === f.fid ? cache[table] || [] : []; }
+      local = (store.get('fx-tables', {})[table] || []).filter(r => r && (!since || r.t >= since) && (!f || rowGroup(r) === f.fid)); shared = cache && cache.fid === f.fid ? cache[table] || [] : []; }
     const seen = new Set(), rows = [];
     for (const r of [...local, ...shared]) {         // the family's rows include this device's own once they have been sent, so each is counted once
       if (!r || !r.name || (table !== 'daily' && !(r.score > 0))) continue;
@@ -1044,6 +1044,8 @@
     const f = family(); if (f && f.fid === fid) store.set('fx-family', all.find(g => g.fid === fid));
     return true;
   }
+  // The group a free-play score was played for. Scores from before groups were marked belong to the device's first group.
+  const rowGroup = r => r.g || (groups()[0] || {}).fid;
   function leaveGroup(fid) {
     const rest = groups().filter(g => g.fid !== fid);
     for (const key of GROUP_CACHES) store.set(gkey(key, fid), null);
@@ -1112,7 +1114,7 @@
     const sent = kept('fx-synced', f), done = new Set(sent.ids || []), todo = [], tables = store.get('fx-tables', {}), d = dailyData();
     // a group gets the scores played since this device joined it (and Today's challenge on the day it joined), not older ones
     const since = f.since || 0, from = dayKey(new Date(since));
-    for (const table of ['world', 'known', 'reverse']) for (const r of tables[table] || []) if (r && r.name && r.t && r.t >= since && r.score > 0 && (!r.g || r.g === f.fid)) todo.push([`${table}/${rowKey(r)}`, `tables/${table}/entries/${pidOf(r.name)}_${r.t}`, r]);
+    for (const table of ['world', 'known', 'reverse']) for (const r of tables[table] || []) if (r && r.name && r.t && r.t >= since && r.score > 0 && rowGroup(r) === f.fid) todo.push([`${table}/${rowKey(r)}`, `tables/${table}/entries/${pidOf(r.name)}_${r.t}`, r]);
     for (const r of d.rows) if (r && r.name && r.t && !r.cloud) todo.push([`days/${d.date}/${pidOf(r.name)}`, `days/${d.date}/entries/${pidOf(r.name)}`, r]);
     // a challenge played with no connection is still sent for a few days afterwards, so it counts towards that day's win
     const own = store.get('fx-days', {});
