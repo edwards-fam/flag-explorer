@@ -827,7 +827,7 @@
       const theirs = groupToday(f), d = dailyData();
       local = f ? d.rows.filter(r => !r.cloud && !theirs.some(c => pidOf(c.name) === pidOf(r.name))) : d.rows; shared = theirs;
     } else { const since = (f && f.since) || 0;        // a group shows this device's scores from the moment it joined, which is what the group is sent
-      local = (store.get('fx-tables', {})[table] || []).filter(r => !since || (r && r.t >= since)); shared = cache && cache.fid === f.fid ? cache[table] || [] : []; }
+      local = (store.get('fx-tables', {})[table] || []).filter(r => r && (!since || r.t >= since) && (!f || !r.g || r.g === f.fid)); shared = cache && cache.fid === f.fid ? cache[table] || [] : []; }
     const seen = new Set(), rows = [];
     for (const r of [...local, ...shared]) {         // the family's rows include this device's own once they have been sent, so each is counted once
       if (!r || !r.name || (table !== 'daily' && !(r.score > 0))) continue;
@@ -1150,7 +1150,7 @@
     const sent = kept('fx-synced', f), done = new Set(sent.ids || []), todo = [], tables = store.get('fx-tables', {}), d = dailyData();
     // a group gets the scores played since this device joined it (and Today's challenge on the day it joined), not older ones
     const since = f.since || 0, from = dayKey(new Date(since));
-    for (const table of ['world', 'known', 'reverse']) for (const r of tables[table] || []) if (r && r.name && r.t && r.t >= since && r.score > 0) todo.push([`${table}/${rowKey(r)}`, `tables/${table}/entries/${pidOf(r.name)}_${r.t}`, r]);
+    for (const table of ['world', 'known', 'reverse']) for (const r of tables[table] || []) if (r && r.name && r.t && r.t >= since && r.score > 0 && (!r.g || r.g === f.fid)) todo.push([`${table}/${rowKey(r)}`, `tables/${table}/entries/${pidOf(r.name)}_${r.t}`, r]);
     for (const r of d.rows) if (r && r.name && r.t && !r.cloud) todo.push([`days/${d.date}/${pidOf(r.name)}`, `days/${d.date}/entries/${pidOf(r.name)}`, r]);
     // a challenge played with no connection is still sent for a few days afterwards, so it counts towards that day's win
     const own = store.get('fx-days', {});
@@ -1628,7 +1628,10 @@
       if (S.table === 'daily') {          // today's challenge keeps every first try, even a zero
         const d = dailyData(); d.rows = [...d.rows, row].sort(byScore); store.set('fx-daily', d); list = d.rows; logDay(d.date, row);
       } else if (S.score > 0) {
-        const tables = store.get('fx-tables', {}); list = tables[S.table] = [...(tables[S.table] || []), row].sort(byScore).slice(0, 10); store.set('fx-tables', tables);
+        // free play and Reverse are played for the group on show: the score is marked with it, goes only to it, and each group keeps its own ten best
+        const fam = family(); if (fam) row.g = fam.fid;
+        const tables = store.get('fx-tables', {}), per = {};
+        list = tables[S.table] = [...(tables[S.table] || []), row].sort(byScore).filter(r => (per[r.g || ''] = (per[r.g || ''] || 0) + 1) <= 10); store.set('fx-tables', tables);
       }
       const at = list ? tableRows(S.table).findIndex(r => r.t === t && plain(r.name) === plain(P.name)) : -1;      // the place counts the family's scores too
       if (at >= 0 && at < 10 && S.score > 0) { S.place = at + 1; S.entryT = t; }
@@ -1753,7 +1756,7 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline justify-between gap-3"><p class="fx-label">${crown(P.name) ? 'Grand Explorer 👑' : 'Explorer'}</p>${muteBtn()}</div>
           <h1 class="fx-h text-4xl fx-clip whitespace-nowrap">${esc(P.name)}</h1>
-          ${groups().length > 1 && family() ? `<p class="fx-label fx-clip whitespace-nowrap" id="fx-ingroup-home" title="The group whose scoreboards are on show. Your score counts in every group you play in.">👥 ${esc(family().name)}</p>` : ''}
+          ${groups().length > 1 && family() ? `<p class="fx-label fx-clip whitespace-nowrap" id="fx-ingroup-home" title="Free play and Reverse scores go to this group. Today's challenge counts in every group you play in.">👥 ${esc(family().name)}</p>` : ''}
         </div>
       </div>`;
 
@@ -1828,7 +1831,7 @@
       ${!f ? `<p>Enter your family's code and this device joins one shared scoreboard: the high scores, today's challenge, and your passport on every device you play on.</p>
         <p class="text-sm text-ink-soft mt-2">You do this once on each device. Everyone who should share the scoreboard types the same code.</p>
         ${joinForm(false)}`
-      : several ? `<p>Today's challenge counts in every group, and your passport goes with you. The high scores and standings show one group at a time.</p>
+      : several ? `<p>Today's challenge counts in every group, and your passport goes with you. Free play and Reverse scores go to the group that is showing, and the high scores and standings show one group at a time.</p>
         <ul class="grid grid-cols-1 gap-2 mt-4" id="fx-groups">${list}</ul>`
       : `<p>This device shares its scores with everyone who has entered the same family code.</p>
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 mt-4"><dt class="fx-label self-center">Family code</dt><dd class="font-semibold" id="fx-code-shown" style="overflow-wrap:anywhere">${esc(f.code)}</dd></dl>`}
@@ -1838,7 +1841,7 @@
         ${several ? '' : `<div class="text-center mt-3">${leave(f)}</div>`}
         <hr class="fx-rule my-6">
         <h2 class="fx-h text-2xl">Play with another group too</h2>
-        <p class="text-sm text-ink-soft mt-1">Friends, a club or the office can have a scoreboard of their own. Your challenge each day counts in every group, and only scores played after joining go to the new one.</p>
+        <p class="text-sm text-ink-soft mt-1">Friends, a club or the office can have a scoreboard of their own. Your challenge each day counts in every group. Free play and Reverse scores go to whichever group is showing when you play.</p>
         ${joinForm(true)}` : ''}
       <button class="fx-quiet block mx-auto mt-3" data-act="back">Back</button>
     </main>`;
@@ -2248,7 +2251,7 @@
         <div class="flex items-center justify-between gap-3 mt-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="fx-ava" style="--s:2.75rem" aria-hidden="true">${esc(P.avatar)}</span>
-            <div class="min-w-0"><p class="fx-word fx-clip min-w-0">${esc(P.name)}</p>${groups().length > 1 && family() && !S.party ? `<p class="fx-label fx-clip whitespace-nowrap" id="fx-ingroup" title="The group whose scoreboards are on show. Your score counts in every group you play in.">👥 ${esc(family().name)}</p>` : ''}</div>
+            <div class="min-w-0"><p class="fx-word fx-clip min-w-0">${esc(P.name)}</p>${groups().length > 1 && family() && !S.party ? `<p class="fx-label fx-clip whitespace-nowrap" id="fx-ingroup" title="Free play and Reverse scores go to this group. Today's challenge counts in every group you play in.">👥 ${esc(family().name)}</p>` : ''}</div>
           </div>
           <dl class="flex gap-5 text-right">
             <div><dt class="fx-label">Score</dt><dd class="fx-num mt-0.5">${fmt(S.score)}</dd></div>

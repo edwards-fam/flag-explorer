@@ -95,7 +95,7 @@ const score = await round(A, 'daily'); await sync(A);
 eq(dayDoc(famFid, DAY, 'alex') && dayDoc(famFid, DAY, 'alex').score, score, 'the challenge reaches the family'); eq(dayDoc(golfFid, DAY, 'alex') && dayDoc(golfFid, DAY, 'alex').score, score, 'and the golf group');
 await A.click('[data-act=choose]'); assert((await txt(A, '#fx-ingroup-home')).includes('Golf buddies'), 'Choose your game names the group on show'); await A.screenshot({ path: 'g3-choose.png' }); await overflow(A, 'group on Choose your game'); await round(A, 'free'); assert((await txt(A, '#fx-ingroup')).includes('Golf buddies'), 'the game names the group on show under the player'); await A.screenshot({ path: 'g3-ingroup.png' }); await overflow(A, 'group under the name'); await sync(A);
 eq(tableDocs(golfFid, 'world').length + tableDocs(golfFid, 'known').length, 1, 'a free-play score after joining goes to the new group');
-eq(tableDocs(famFid, 'world').length + tableDocs(famFid, 'known').length, 2, 'and to the family (next to Casey’s)');
+eq(tableDocs(famFid, 'world').length + tableDocs(famFid, 'known').length, 1, 'and not to the family, which is not the group on show (it holds Casey’s only)');
 
 // ---- 4. the tables show one group at a time, with a switch between them
 await A.click('[data-act=board]'); await A.click('[data-act=tab][data-v=daily]'); await settle(A);
@@ -107,6 +107,13 @@ await A.click(`#fx-group-pick [data-v="${famFid}"]`); await settle(A);
 today = await A.evaluate(() => window.__fx.tableRows('daily').map(r => r.name).join()); eq(today, 'Alex,Casey', 'switching shows the family’s today');
 assert((await txt(A, '.fx-band')).includes('Family'), 'and names it'); eq(await A.locator(`#fx-group-pick [data-v="${famFid}"][aria-pressed=true]`).count(), 1, 'the switch shows which');
 await A.click('[data-act=back]');
+// free play is played for the group on show: with the family showing, a round goes to the family and not to the golf group
+await A.click('[data-act=choose]'); await round(A, 'free', 3); await sync(A);
+eq(tableDocs(famFid, 'world').length + tableDocs(famFid, 'known').length, 2, 'a free-play round with the family showing goes to the family');
+eq(tableDocs(golfFid, 'world').length + tableDocs(golfFid, 'known').length, 1, 'and the golf group gets nothing new');
+{ const own = t => A.evaluate(t => ['world', 'known'].flatMap(k => window.__fx.tableRows(k)).filter(r => r.name === 'Alex').length, t);
+  eq(await own(), 2, 'the family’s tables show the round played for the family beside the one from before the second group');
+  await A.evaluate(fid => window.__fx.showGroup(fid), golfFid); eq(await own(), 1, 'and the golf group’s show only the round played for it'); await A.evaluate(fid => window.__fx.showGroup(fid), famFid); }
 
 // ---- 5. daily wins and the copied results belong to the group on show
 putDay(famFid, '2026-10-26', { name: 'Casey', score: 1500, t: t0 - 864e5 }); putDay(golfFid, '2026-10-26', { name: 'Robin', score: 700, t: t0 - 864e5 + 1 });
