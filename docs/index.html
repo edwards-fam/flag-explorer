@@ -819,7 +819,23 @@
   // A group's scores for today, as last fetched.
   const groupToday = g => { const c = g && store.get(gkey('fx-cloud', g.fid), null); return c && c.today && c.today.date === todayKey() && Array.isArray(c.today.rows) ? c.today.rows : []; };
   // Played today on this device, or in any of its groups (on another device).
-  const playedToday = name => { const me = r => r && plain(r.name) === plain(name); return dailyData().rows.find(me) || groups().map(groupToday).flat().find(me) || null; };
+  const playedToday = name => { const map = akaMap(), mine = pidOf(asOne({ name }, map).name), me = r => r && r.name && pidOf(asOne(r, map).name) === mine; return dailyData().rows.find(me) || groups().map(groupToday).flat().find(me) || null; };
+  /* One person, several names. A player's family record can list other names as theirs ('a|<name id>' in its list, put there
+     with the Combine names tool). Everywhere scores are shown, a score under one of those names is shown as the player's own,
+     and where two fall on one day of Today's challenge the first try stands. Nothing in the database is moved or deleted. */
+  function akaMap(f = family()) {
+    const cache = f && store.get(gkey('fx-cloud-people', f.fid), null), map = new Map();
+    if (cache && cache.fid === f.fid) for (const p of cache.list || []) for (const id of p.aka || []) if (id !== pidOf(p.name)) map.set(id, { name: p.name, avatar: p.avatar || '' });
+    return map;
+  }
+  const asOne = (r, map) => { const to = r && r.name && map.size ? map.get(pidOf(r.name)) : null; return to ? Object.assign({}, r, { name: to.name, avatar: to.avatar || r.avatar, was: r.name }) : r; };
+  // one row a player: the first seen stands, except that between two of one person's names the earlier try does
+  function onePerPlayer(rows, map) {
+    const by = new Map();
+    for (const raw of rows) { const r = asOne(raw, map), k = pidOf(r.name), had = by.get(k);
+      if (!had || ((had.was || r.was) && (had.was || had.name) !== (r.was || r.name) && r.t < had.t)) by.set(k, r); }
+    return [...by.values()];
+  }
   function tableRows(table) {
     const f = family(), cache = f && store.get(gkey('fx-cloud', f.fid), null);
     let local, shared;
@@ -828,12 +844,13 @@
       local = f ? d.rows.filter(r => !r.cloud && !theirs.some(c => pidOf(c.name) === pidOf(r.name))) : d.rows; shared = theirs;
     } else { const since = (f && f.since) || 0;        // a group shows this device's scores from the moment it joined, which is what the group is sent
       local = (store.get('fx-tables', {})[table] || []).filter(r => r && (!since || r.t >= since) && (!f || rowGroup(r) === f.fid)); shared = cache && cache.fid === f.fid ? cache[table] || [] : []; }
-    const seen = new Set(), rows = [];
-    for (const r of [...local, ...shared]) {         // the family's rows include this device's own once they have been sent, so each is counted once
-      if (!r || !r.name || (table !== 'daily' && !(r.score > 0))) continue;
-      const k = rowKey(r); if (seen.has(k)) continue;
+    const seen = new Set(), map = akaMap(f); let rows = [];
+    for (const raw of [...local, ...shared]) {         // the family's rows include this device's own once they have been sent, so each is counted once
+      if (!raw || !raw.name || (table !== 'daily' && !(raw.score > 0))) continue;
+      const r = asOne(raw, map), k = rowKey(r); if (seen.has(k)) continue;
       seen.add(k); rows.push(r);
     }
+    if (table === 'daily' && map.size) rows = onePerPlayer(rows, new Map());
     return rows.sort(byScore).slice(0, 10);
   }
   // Starting fresh: everything this device has recorded about play (scores, today's result, personal bests, passports and
@@ -860,12 +877,12 @@
   // Every finished day that has scores, oldest first: date → that day's rows, one per player.
   function daysBook() {
     const today = todayKey(), f = family(), cache = f && store.get(gkey('fx-cloud-days', f.fid), null), shared = cache && cache.fid === f.fid && cache.days ? cache.days : {};
-    const own = store.get('fx-days', {}), recent = dayShift(today, -LATE), book = new Map();
+    const own = store.get('fx-days', {}), recent = dayShift(today, -LATE), book = new Map(), map = akaMap(f);
     for (const date of [...new Set([...Object.keys(shared), ...Object.keys(own)])].sort()) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date >= today) continue;
       // In a family the family's copy is the record. This device's own rows are added only while they can still be sent up.
-      const mine = !f || (date >= recent && date >= dayKey(new Date(f.since || 0))) ? own[date] || [] : [], seen = new Set(), rows = [];
-      for (const r of [...((shared[date] && shared[date].rows) || []), ...mine]) { if (!r || !r.name || !Number.isFinite(r.score)) continue; const k = pidOf(r.name); if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+      const mine = !f || (date >= recent && date >= dayKey(new Date(f.since || 0))) ? own[date] || [] : [];
+      const rows = onePerPlayer([...((shared[date] && shared[date].rows) || []), ...mine].filter(r => r && r.name && Number.isFinite(r.score)), map);
       if (rows.length) book.set(date, rows);
     }
     return book;
@@ -1281,8 +1298,39 @@
     const cache = kept('fx-cloud-people', f), age = Date.now() - (cache.at || 0);
     if (cache.list && age >= 0 && age < (keen ? 20000 : 300000)) return;
     const res = await fsGet(`families/${f.fid}/players?pageSize=100`);
-    const list = ((res && res.documents) || []).map(fsDoc).filter(d => typeof d.name === 'string' && d.name).map(d => ({ name: d.name, avatar: typeof d.avatar === 'string' ? d.avatar : '', marks: readMarks(texts(d.perfect)) }));
+    const list = ((res && res.documents) || []).map(fsDoc).filter(d => typeof d.name === 'string' && d.name).map(d => ({ name: d.name, avatar: typeof d.avatar === 'string' ? d.avatar : '', marks: readMarks(texts(d.perfect)), aka: texts(d.perfect).filter(c => c.startsWith('a|') && c.length > 2).map(c => c.slice(2)) }));
     store.set(gkey('fx-cloud-people', f.fid), { fid: f.fid, at: Date.now(), list });
+  }
+  /* A name on this device that a player's family record lists as theirs is folded into that player: its stamps, stars,
+     bests and scores become the player's, and the name leaves this device. Not done in the middle of a game. */
+  function foldNames() {
+    if (['play', 'pass', 'match'].includes(S && S.screen)) return false;
+    const map = new Map(); for (const g of groups().length ? groups() : [family()].filter(Boolean)) for (const [id, to] of akaMap(g)) map.set(id, to);
+    if (!map.size) return false;
+    const people = store.get('fx-people', {}); let did = false;
+    const names = new Set(Object.values(people).filter(w => w && w.name).map(w => w.name)); if (P && P.name) names.add(P.name);
+    for (const old of names) {
+      const to = map.get(pidOf(old)); if (!to || pidOf(to.name) === pidOf(old)) continue;
+      const a = plain(old), b = plain(to.name); did = true;
+      for (const key of ['fx-passport', 'fx-expert', 'fx-plat', 'fx-diam', 'fx-rev', 'fx-cheered']) { const all = store.get(key, {}) || {}; if (all[a]) { all[b] = [...new Set([...(all[b] || []), ...all[a]])]; delete all[a]; store.set(key, all); } }
+      { const all = store.get('fx-perfect', {}); if (all[a]) { const seen = new Set((all[b] || []).map(g => g.t)); all[b] = [...(all[b] || []), ...all[a].filter(g => !seen.has(g.t))].sort((x, y) => x.t - y.t); delete all[a]; store.set('fx-perfect', all); } }
+      { const all = store.get('fx-marks', {}); if (all[a]) { const m = Object.assign({}, all[b] || {}); for (const [k, t] of Object.entries(all[a])) if (!m[k] || t < m[k]) m[k] = t; all[b] = m; delete all[a]; store.set('fx-marks', all); } }
+      { const all = store.get('fx-bq', {}) || {}; if (all[a]) { all[b] = Object.assign({}, all[a], all[b] || {}); delete all[a]; store.set('fx-bq', all); } }
+      { const all = store.get('fx-bests', {}); for (const t of ['world', 'known', 'daily', 'reverse']) { const from = all[t + '|' + a]; if (!from) continue; const had = all[t + '|' + b] || { score: 0, streak: 0 };
+          all[t + '|' + b] = { score: Math.max(had.score || 0, from.score || 0), streak: Math.max(had.streak || 0, from.streak || 0) }; delete all[t + '|' + a]; } store.set('fx-bests', all); }
+      for (const key of ['fx-tipped', 'fx-pp-intro']) { const list = store.get(key, []) || []; if (list.includes(a)) store.set(key, [...new Set([...list.filter(x => x !== a), b])]); }
+      // scores: every row under the old name becomes the player's; on a day with one under each, the first try stands
+      const mine = r => r && r.name && pidOf(r.name) === pidOf(old), moved = r => mine(r) ? Object.assign({}, r, { name: to.name, avatar: to.avatar || r.avatar }) : r;
+      const single = rows => { const out = []; let first = null; for (const r of rows) { if (!r || !r.name || pidOf(r.name) !== pidOf(to.name)) { out.push(r); continue; } if (!first || r.t < first.t) first = r; } return first ? [...out, first] : out; };
+      { const tables = store.get('fx-tables', {}); for (const t of Object.keys(tables)) tables[t] = (tables[t] || []).map(moved); store.set('fx-tables', tables); }
+      { const days = store.get('fx-days', {}); for (const d of Object.keys(days)) days[d] = single((days[d] || []).map(moved)); store.set('fx-days', days); }
+      { const d = store.get('fx-daily', null); if (d && Array.isArray(d.rows)) { d.rows = single(d.rows.map(moved)).sort(byScore); store.set('fx-daily', d); } }
+      delete people[a]; if (!people[b]) people[b] = { name: to.name, avatar: to.avatar || '' };
+      const last = store.get('fx-player', null); if (last && plain(last.name) === a) store.set('fx-player', { name: to.name, avatar: people[b].avatar });
+      if (P && plain(P.name) === a) P = { name: to.name, avatar: people[b].avatar };
+    }
+    if (did) store.set('fx-people', people);
+    return did;
   }
   const cloudState = { busy: false, again: false, ok: null, at: 0, problems: [] };
   async function cloudSync() {
@@ -1309,12 +1357,13 @@
     const keen = S.screen === 'family' || (S.screen === 'board' && S.tab === 'wins');
     await part('days', () => pullDays(f, keen));
     await part('people', () => pullPeople(f, keen));
+    const folded = foldNames(); if (folded) cloudState.again = true;        // the player the names were folded into is saved on the next run
     cloudState.ok = up && down && !offline;                 // scores sent and the family's scores fetched
     cloudState.problems = offline ? [] : problems.slice(0, 5);
     cloudState.busy = false; cloudState.at = Date.now();
     if (cloudState.again) { cloudState.again = false; return cloudSync(); }
     const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
-    if (S.screen === 'board' || S.screen === 'family' || ((S.screen === 'rules' || (S.screen === 'start' && cloudState.faced)) && !typing)) render(false);            // screens that show the family's data, unless something is being typed
+    if (S.screen === 'board' || S.screen === 'family' || ((S.screen === 'rules' || (S.screen === 'start' && cloudState.faced)) && !typing) || folded) render(false);            // screens that show the family's data, unless something is being typed
     cloudState.faced = false;
     const note = app.querySelector('#fx-cloud-note'); if (note) note.textContent = cloudNote();
   }
@@ -1805,6 +1854,41 @@
   }
 
   // Joining, checking or leaving the family scoreboard, and any other groups this device plays in
+  /* Combine names: for someone who has played under more than one name in a group. The name that is kept takes the others
+     over (see akaMap): from then on every device counts their scores as one player's. */
+  const andList = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  function combineHTML(f) {
+    if (!S.combine) return `<button class="fx-quiet block mx-auto" data-act="combine-open" id="fx-combine-open">One player, two names? Combine them</button>`;
+    const cache = store.get(gkey('fx-cloud-people', f.fid), null), gone = akaMap(f);
+    const list = (cache && cache.fid === f.fid ? cache.list || [] : []).filter(p => !gone.has(pidOf(p.name))).sort((a, b) => plain(a.name) < plain(b.name) ? -1 : 1);
+    const keep = list.find(p => pidOf(p.name) === S.keep), akas = (S.akas || []).filter(id => id !== S.keep && list.some(p => pidOf(p.name) === id)), names = akas.map(id => list.find(p => pidOf(p.name) === id).name);
+    const said = S.combineSaid ? `<p class="fx-tip mt-3" id="fx-combine-said" role="status">${esc(S.combineSaid)}</p>` : '';
+    if (list.length < 2) return `<h2 class="fx-h text-2xl">Combine names</h2><p class="text-sm text-ink-soft mt-1">${many() ? esc(f.name) + ' has' : 'Your family has'} fewer than two players to combine. Tap Update now if someone is missing.</p>${said}`;
+    return `<h2 class="fx-h text-2xl">Combine names</h2>
+      <p class="text-sm text-ink-soft mt-1">For one person who has played under more than one name${many() ? ' in ' + esc(f.name) : ''}. Their scores, wins, points and stamps are counted under the name you keep, on every device. On a day they played Today's challenge under two names, the first try counts. This cannot be undone from the game.</p>
+      <label class="fx-label block mt-4" for="fx-keep">Name to keep</label>
+      <select class="fx-input mt-1" id="fx-keep"><option value="">Choose…</option>${list.map(p => `<option value="${esc(pidOf(p.name))}" ${pidOf(p.name) === S.keep ? 'selected' : ''}>${esc(p.avatar || '')} ${esc(p.name)}</option>`).join('')}</select>
+      ${keep ? `<p class="fx-label mt-4">Also played as</p>
+      <ul class="grid grid-cols-1 gap-1 mt-1" id="fx-akas">${list.filter(p => pidOf(p.name) !== S.keep).map(p => `<li><label class="flex items-center gap-3 py-1"><input type="checkbox" class="fx-aka" value="${esc(pidOf(p.name))}" ${akas.includes(pidOf(p.name)) ? 'checked' : ''} style="width:1.2rem;height:1.2rem"><span>${esc(p.avatar || '')} ${esc(p.name)}</span></label></li>`).join('')}</ul>` : ''}
+      ${keep && akas.length ? `<button class="fx-go mt-4" data-act="combine-go" id="fx-combine-go" ${S.combineBusy ? 'disabled' : ''}>${S.combineBusy ? 'Combining…' : S.combineSure ? `Tap again: ${esc(andList(names))} will count as ${esc(keep.name)}` : 'Combine names'}</button>` : ''}
+      ${said}
+      <button class="fx-quiet block mx-auto mt-2" data-act="combine-close">Close</button>`;
+  }
+  async function combineNames() {
+    const f = family(), cache = f && store.get(gkey('fx-cloud-people', f.fid), null), list = (cache && cache.list) || [];
+    const keep = list.find(p => pidOf(p.name) === S.keep), akas = (S.akas || []).filter(id => id !== S.keep && list.some(p => pidOf(p.name) === id));
+    if (!f || !keep || !akas.length) return;
+    S.combineBusy = true; render(false);
+    try {
+      const where = `families/${f.fid}/players/`, pid = pidOf(keep.name), doc = await fsGet(where + encodeURIComponent(pid)), d = doc ? fsDoc(doc) : {};
+      await fsCommit({ update: { name: `${fsRoot()}/${where}${pid}`, fields: fsFields({ name: typeof d.name === 'string' && d.name ? d.name : keep.name, avatar: typeof d.avatar === 'string' ? d.avatar : keep.avatar || '' }) }, updateMask: { fieldPaths: ['name', 'avatar'] },
+        updateTransforms: [{ fieldPath: 'perfect', appendMissingElements: { values: akas.map(id => fsVal('a|' + id)) } }, { fieldPath: 'updated', setToServerValue: 'REQUEST_TIME' }] });
+      const names = akas.map(id => list.find(p => pidOf(p.name) === id).name);
+      S.combineSaid = `Done. ${andList(names)} now ${names.length > 1 ? 'count' : 'counts'} as ${keep.name}. Other devices catch up within a few minutes of opening the game.`;
+      S.keep = ''; S.akas = []; store.set(gkey('fx-cloud-people', f.fid), null);          // fetch the players afresh, with the change
+    } catch (e) { S.combineSaid = e && e.status ? 'That could not be saved: ' + e.message : 'No connection just now. Nothing was changed; try again in a moment.'; }
+    S.combineBusy = false; S.combineSure = false; render(false); cloudSync();
+  }
   function viewFamily() {
     const f = family(), all = groups(), several = all.length > 1;
     const leave = g => `<button class="fx-quiet" data-act="family-leave" data-v="${g.fid}">${S.confirmLeave === g.fid ? 'Tap again to leave. Scores stay on this device.' : several ? 'Leave' : 'Leave this family'}</button>`;
@@ -1844,7 +1928,9 @@
         <hr class="fx-rule my-6">
         <h2 class="fx-h text-2xl">Play with another group too</h2>
         <p class="text-sm text-ink-soft mt-1">Friends, a club or the office can have a scoreboard of their own. Your challenge each day counts in every group. Free play and Reverse scores go to whichever group is showing when you play.</p>
-        ${joinForm(true)}` : ''}
+        ${joinForm(true)}
+        <hr class="fx-rule my-6">
+        ${combineHTML(f)}` : ''}
       <button class="fx-quiet block mx-auto mt-3" data-act="back">Back</button>
     </main>`;
   }
@@ -1930,7 +2016,8 @@
   // Milestones anyone reached on a given day: the family's copy of each player, and this device's own players.
   function featsOn(date) {
     const f = family(), cache = f && store.get(gkey('fx-cloud-people', f.fid), null), people = new Map();
-    if (cache && cache.fid === f.fid) for (const p of cache.list || []) people.set(pidOf(p.name), { name: p.name, marks: Object.assign({}, p.marks) });
+    const gone = akaMap(f);
+    if (cache && cache.fid === f.fid) for (const p of cache.list || []) if (!gone.has(pidOf(p.name))) people.set(pidOf(p.name), { name: p.name, marks: Object.assign({}, p.marks) });
     const names = store.get('fx-people', {});
     for (const [k, m] of Object.entries(store.get('fx-marks', {}))) {
       const name = (names[k] && names[k].name) || k, id = pidOf(name), p = people.get(id) || { name, marks: {} };
@@ -1948,7 +2035,8 @@
   function grandList() {
     if (!newOn()) return [];
     const f = family(), cache = f && store.get(gkey('fx-cloud-people', f.fid), null), out = new Map(), names = store.get('fx-people', {});
-    if (cache && cache.fid === f.fid) for (const p of cache.list || []) if (p.marks && p.marks.diamond) out.set(pidOf(p.name), { name: p.name, avatar: p.avatar, t: p.marks.diamond });
+    const gone = akaMap(f);
+    if (cache && cache.fid === f.fid) for (const p of cache.list || []) if (p.marks && p.marks.diamond && !gone.has(pidOf(p.name))) out.set(pidOf(p.name), { name: p.name, avatar: p.avatar, t: p.marks.diamond });
     for (const [k, m] of Object.entries(store.get('fx-marks', {}) || {})) if (m && m.diamond) {
       const name = (names[k] && names[k].name) || k, id = pidOf(name), had = out.get(id);
       if (!had || m.diamond < had.t) out.set(id, { name: had ? had.name : name, avatar: had ? had.avatar : (names[k] && names[k].avatar) || '', t: had ? Math.min(had.t, m.diamond) : m.diamond });
@@ -2777,6 +2865,8 @@
     if (ev.target.id === 'fx-code') { S.code = ev.target.value; app.querySelector('#fx-code-err').textContent = ''; return; }
     if (ev.target.id === 'fx-gname') { S.gname = ev.target.value; return; }
     if (ev.target.id === 'fx-rename') { S.rename = ev.target.value; return; }
+    if (ev.target.id === 'fx-keep') { S.keep = ev.target.value; S.akas = (S.akas || []).filter(id => id !== S.keep); S.combineSure = false; S.combineSaid = ''; return render(false); }
+    if (ev.target.classList && ev.target.classList.contains('fx-aka')) { const id = ev.target.value; S.akas = ev.target.checked ? [...new Set([...(S.akas || []), id])] : (S.akas || []).filter(x => x !== id); S.combineSure = false; return render(false); }
     if (ev.target.id !== 'fx-name') return;
     if (S.claim) { S.claim = null; S.name = ev.target.value; render(false); const box = app.querySelector('#fx-name'); box.focus(); box.setSelectionRange(box.value.length, box.value.length); return; }
     S.name = ev.target.value;
@@ -2865,6 +2955,9 @@
       return render(false);
     }
     if (act === 'family') { S.back = S.screen; S.screen = 'family'; S.confirmLeave = false; return go(); }
+    if (act === 'combine-open') { S.combine = true; S.keep = ''; S.akas = []; S.combineSure = false; S.combineSaid = ''; const c = family() && store.get(gkey('fx-cloud-people', family().fid), null); if (c) { c.at = 0; store.set(gkey('fx-cloud-people', family().fid), c); } cloudSync(); return render(false); }
+    if (act === 'combine-close') { S.combine = false; S.combineSure = false; S.combineSaid = ''; return render(false); }
+    if (act === 'combine-go') { if (S.combineBusy) return; if (!S.combineSure) { S.combineSure = true; return render(false); } return combineNames(); }
     if (act === 'family-sync') { cloudState.ok = null; cloudSync(); return render(false); }
     if (act === 'family-leave') {
       const fid = el.dataset.v || (family() && family().fid);
