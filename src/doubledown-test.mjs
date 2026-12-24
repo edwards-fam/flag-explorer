@@ -123,5 +123,18 @@ for (const [flag2, target] of [['NG', 'TD'], ['IN', 'TH'], ['FR', 'HU'], ['MX', 
 eq((await st(M)).round[9].dd.map, 1, 'an Oceania flag is followed by a map of Asia');
 eq(await M.evaluate(() => window.__fx.MAPS.s.some(x => /l-?(1[89]|[2-9]\d)\d\d /.test(x[1]))), false, 'no outline draws a line across the whole map');
 
+// ---- 7. Christmas Day 2026: in Today's challenge a Double Down won pays 500, and one lost still costs 250
+const ddGo = async (p, right) => { await p.click('[data-act=next]'); const offer = await txt(p); await p.click('[data-act=dd-yes]'); const before = (await st(p)).score, ans = (await st(p)).round[9].dd.answer;
+  await p.locator('[data-act=dd-answer]').nth(right ? ans : (ans + 1) % 4).click(); return { offer, gain: (await st(p)).score - before, total: (await st(p)).score, said: await txt(p, '#fx-panel') }; };
+const X1 = await page('2026-12-25T09:00:00', 'X1'); await enter(X1, 'Alex');
+assert((await txt(X1)).includes('Christmas bonus: Double Down pays 500 today'), 'the Today’s challenge card announces the Christmas bonus'); await X1.screenshot({ path: 'x0-card.png' });
+await toFinal(X1, 'daily'); await X1.click('[data-act=next]'); await X1.clock.runFor(3000); await X1.screenshot({ path: 'x1-offer.png' }); await overflow(X1, 'christmas offer');
+assert((await txt(X1)).includes('Win 500 · lose 250') && (await txt(X1)).includes('name it and win 500'), 'the offer states the Christmas stakes');
+await X1.click('[data-act=dd-yes]'); { const b = (await st(X1)).score, ans = (await st(X1)).round[9].dd.answer; await X1.locator('[data-act=dd-answer]').nth(ans).click(); const a = await st(X1);
+  eq(a.score - b, 500, 'a Christmas Double Down won pays 500'); eq(a.score, 2430, 'so a perfect Christmas challenge scores 2,430'); assert((await txt(X1, '#fx-panel')).includes('+500') && (await txt(X1, '#fx-panel')).includes('Merry Christmas'), 'and says so'); await X1.screenshot({ path: 'x2-won.png' }); }
+const X2 = await page('2026-12-25T09:00:00', 'X2'); await enter(X2, 'Robin'); await toFinal(X2, 'daily'); { const r = await ddGo(X2, false); eq(r.gain, -250, 'a Christmas Double Down lost costs the usual 250'); assert(r.said.includes('−250'), 'and says 250'); }
+const X3 = await page('2026-12-25T09:00:00', 'X3'); await enter(X3, 'Casey'); await toFinal(X3, 'free'); { const r = await ddGo(X3, true); eq(r.gain, 250, 'free play on Christmas Day pays the usual 250'); assert(r.offer.includes('Win or lose 250'), 'and its offer says so'); }
+const X4 = await page('2026-12-26T09:00:00', 'X4'); await enter(X4, 'Morgan'); assert(!(await txt(X4)).includes('Christmas bonus'), 'no Christmas note on the 26th'); await toFinal(X4, 'daily'); { const r = await ddGo(X4, true); eq(r.gain, 250, 'the day after, Today’s challenge pays 250 again'); }
+
 await browser.close();
 console.log(errors.length ? errors.join('\n') : 'DOUBLE DOWN CHECKS PASSED');

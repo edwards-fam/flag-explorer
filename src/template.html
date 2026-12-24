@@ -1413,6 +1413,9 @@
      names to choose from. The country is never the final flag's own and never an island nation, except on the map of the Caribbean, where the
      islands are the question. Small countries are asked on closer maps and ringed so they can be found. */
   const DD_FROM = '2026-12-01', MAPS = D.m || null, DD_PTS = WAGERS[WAGERS.length - 1];
+  // Christmas Day 2026, Today's challenge only: a Double Down won pays 500; one lost still costs 250.
+  const XMAS = '2026-12-25', XMAS_WIN = 500, xmasDay = () => todayKey() === XMAS;
+  const ddWin = () => S && S.table === 'daily' && xmasDay() ? XMAS_WIN : DD_PTS;
   const ddOn = () => !!MAPS && todayKey() >= DD_FROM;
   // MAPS.w are the maps (the six continents, then closer views of crowded parts), MAPS.k the continent each belongs to,
   // MAPS.e the countries that can be asked on each. `map` in a question is the number of the map it is drawn on.
@@ -1437,7 +1440,7 @@
     const q = S.q, dd = S.round[S.i].dd, e = S.log[S.log.length - 1];
     if (q.phase !== 'dd') return;
     if (bonusTimed()) addTime((Date.now() - q.t0) / 1000);
-    q.ddPick = i; q.ddDone = true; e.ddPts = i === dd.answer ? DD_PTS : -DD_PTS; S.score += e.ddPts;
+    q.ddPick = i; q.ddDone = true; e.ddPts = i === dd.answer ? ddWin() : -DD_PTS; S.score += e.ddPts;
     q.phase = 'ddResult';
     if (e.ddPts > 0) { SFX.right(); SFX.wagerWin(); } else { if (i === null) SFX.timeout(); else SFX.wrong(); SFX.wagerLose(); }
   }
@@ -1922,7 +1925,7 @@
       <div class="grid gap-2 mt-3">
         <button type="button" class="fx-mode" data-act="opt" data-k="mode" data-v="daily" aria-pressed="${daily}">
           <span class="flex items-baseline justify-between gap-3"><b>Today's challenge</b><span class="fx-label">${todayLabel()}</span></span>
-          <small>${played ? `You scored ${fmt(played.score)} today. Playing again is practice and is not recorded.` : `The same ten flags for everyone today. Your first try is the one that counts, and the top score wins the day.${dayTimed() ? ` ${DAY_CLOCK} seconds to answer each flag and bonus question; the faster time breaks a tie.` : ''}`}</small>
+          <small>${played ? `You scored ${fmt(played.score)} today. Playing again is practice and is not recorded.` : `The same ten flags for everyone today. Your first try is the one that counts, and the top score wins the day.${xmasDay() && ddOn() ? ` <b id="fx-xmas">🎄 Christmas bonus: Double Down pays ${XMAS_WIN} today.</b>` : ''}${dayTimed() ? ` ${DAY_CLOCK} seconds to answer each flag and bonus question; the faster time breaks a tie.` : ''}`}</small>
         </button>
         <button type="button" class="fx-mode" data-act="opt" data-k="mode" data-v="free" aria-pressed="${O.mode === 'free'}">
           <span><b>Free play</b></span>
@@ -2052,8 +2055,8 @@
   function recordsHTML(book) {
     const list = dayRecords(book).slice(0, 5); if (!list.length) return '';
     return `<div class="mt-6" id="fx-records"><p class="fx-label">🏅 Record scores · Today's challenge</p>
-      <ol class="mt-1">${list.map((r, i) => `<li class="flex items-center gap-2 py-1.5"><span class="fx-hrank" style="width:2.2rem">${ordinal(i + 1)}</span><span aria-hidden="true">${esc(r.avatar || '')}</span><span class="min-w-0 flex-1"><b class="font-medium fx-clip whitespace-nowrap block">${esc(r.name)}${crown(r.name) ? ' 👑' : ''}</b><span class="fx-label block">${dayLabel(r.date)}${keyDate(r.date).getFullYear() !== keyDate(todayKey()).getFullYear() ? ' ' + keyDate(r.date).getFullYear() : ''}${Number.isFinite(r.ms) ? ' · ' + timeText(r.ms) : ''}</span></span><span class="fx-num text-lg">${fmt(r.score)}</span></li>`).join('')}</ol>
-      <p class="text-sm text-ink-soft mt-1">Each player's best day. The most a day can score is ${fmt(1680 + WAGERS[WAGERS.length - 1] + (ddOn() ? DD_PTS : 0))}.</p></div>`;
+      <ol class="mt-1">${list.map((r, i) => `<li class="flex items-center gap-2 py-1.5"><span class="fx-hrank" style="width:2.2rem">${ordinal(i + 1)}</span><span aria-hidden="true">${esc(r.avatar || '')}</span><span class="min-w-0 flex-1"><b class="font-medium fx-clip whitespace-nowrap block">${esc(r.name)}${crown(r.name) ? ' 👑' : ''}</b><span class="fx-label block">${r.date === XMAS ? '🎄 ' : ''}${dayLabel(r.date)}${keyDate(r.date).getFullYear() !== keyDate(todayKey()).getFullYear() ? ' ' + keyDate(r.date).getFullYear() : ''}${Number.isFinite(r.ms) ? ' · ' + timeText(r.ms) : ''}</span></span><span class="fx-num text-lg">${fmt(r.score)}</span></li>`).join('')}</ol>
+      <p class="text-sm text-ink-soft mt-1">Each player's best day. The most a day can score is ${fmt(1680 + WAGERS[WAGERS.length - 1] + (ddOn() ? DD_PTS : 0))}${todayKey() >= XMAS ? `, or ${fmt(1680 + WAGERS[WAGERS.length - 1] + XMAS_WIN)} on Christmas Day 2026 (🎄)` : ''}.</p></div>`;
   }
   // The daily wins: who has won Today's challenge most often, this month and since the start
   const nameList = list => { const n = list.map(e => esc(e.name)); return n.length < 3 ? n.join(' and ') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]; };
@@ -2322,7 +2325,7 @@
     const q = S.q, c = C[q.a2];
     if (q.phase === 'ddOffer') return `<figure class="fx-plate">
       <div class="flex justify-between gap-3 fx-label"><span>Bonus round</span><span id="fx-pos"></span></div>
-      <div class="fx-flagbox fx-ddbox" id="fx-ddbox"><div class="fx-ddtitle"><span class="fx-ddstar" aria-hidden="true">★</span><b>Double</b><b>Down</b><span class="fx-ddstake">Win or lose ${DD_PTS}</span></div></div>
+      <div class="fx-flagbox fx-ddbox" id="fx-ddbox"><div class="fx-ddtitle"><span class="fx-ddstar" aria-hidden="true">${ddWin() > DD_PTS ? '🎄' : '★'}</span><b>Double</b><b>Down</b><span class="fx-ddstake">${ddWin() > DD_PTS ? `Win ${ddWin()} · lose ${DD_PTS}` : `Win or lose ${DD_PTS}`}</span></div></div>
       <figcaption class="fx-caption" id="fx-cap"></figcaption>
     </figure>
     <div class="fx-perf" aria-hidden="true"></div>`;
@@ -2392,7 +2395,7 @@
           <p class="fx-label text-ochre">Final flag wager</p>
           <p class="font-script text-xl leading-tight mt-1">Risk some of your ${fmt(S.score)} points on the last flag?</p>
           <p class="text-sm text-ink-soft mt-1.5">Name it and win the same amount on top. Miss and lose it. A wagered flag allows no hints.</p>
-          ${ddOn() && !S.party && S.round[S.i].dd && S.score >= DD_PTS ? `<p class="text-sm mt-1.5" id="fx-dd-tip"><b class="text-ochre">★ Double Down:</b> risk ${DD_PTS}, name the flag and win its bonus question for a shot at one more ${DD_PTS}.</p>` : ''}
+          ${ddOn() && !S.party && S.round[S.i].dd && S.score >= DD_PTS ? `<p class="text-sm mt-1.5" id="fx-dd-tip"><b class="text-ochre">★ Double Down:</b> risk ${DD_PTS}, name the flag and win its bonus question for a shot at ${ddWin() > DD_PTS ? `${ddWin()} more, today's 🎄 Christmas bonus` : `one more ${DD_PTS}`}.</p>` : ''}
         </div>
         <div class="grid grid-cols-2 gap-2 mt-3">${[0, ...WAGERS].map(stake).join('')}</div>`;
     }
@@ -2401,7 +2404,7 @@
       return `<div class="mt-3 min-h-[5.6rem]">
           <p class="fx-label text-ochre">Double Down</p>
           <p class="font-script text-xl leading-tight mt-1">You won the wager and the bonus. Risk ${DD_PTS} more on one last question?</p>
-          <p class="text-sm text-ink-soft mt-1.5">You will see a map with one country highlighted and four names to choose from. Name it and win ${DD_PTS}. Miss and lose ${DD_PTS}.${bonusTimed() ? ` You will have ${S.limit} seconds.` : ''}</p>
+          <p class="text-sm text-ink-soft mt-1.5">You will see a map with one country highlighted and four names to choose from. ${ddWin() > DD_PTS ? `🎄 Christmas bonus: name it and win <b>${ddWin()}</b>. Miss and lose ${DD_PTS}.` : `Name it and win ${DD_PTS}. Miss and lose ${DD_PTS}.`}${bonusTimed() ? ` You will have ${S.limit} seconds.` : ''}</p>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-3">
           <button class="fx-opt" data-act="dd-no"><span class="fx-key">A</span><span>Walk away</span><span class="fx-mark" aria-hidden="true"></span></button>
@@ -2412,11 +2415,11 @@
       const dd = S.round[S.i].dd, over = q.phase === 'ddResult', won = over && q.ddPick === dd.answer;
       const opts = `<div class="grid grid-cols-2 gap-2 mt-3">${dd.options.map((a, i) => optBtn(C[a].name, i, !over ? '' : i === dd.answer ? 'right' : i === q.ddPick ? 'wrong' : 'dim', 'dd-answer')).join('')}</div>`;
       if (!over) return `<div class="mt-3">
-          <p class="fx-label text-ochre">Double Down · win or lose <span class="fx-num" style="color:inherit">${DD_PTS}</span></p>
+          <p class="fx-label text-ochre">Double Down · ${ddWin() > DD_PTS ? `🎄 win <span class="fx-num" style="color:inherit">${ddWin()}</span>, lose <span class="fx-num" style="color:inherit">${DD_PTS}</span>` : `win or lose <span class="fx-num" style="color:inherit">${DD_PTS}</span>`}</p>
         </div>${opts}`;
       return `<div class="flex items-center gap-4 mt-3 min-h-[5.6rem]" role="status">
-          <span class="fx-stamp ${won ? 'bonus' : 'no'}">Double Down<br>${won ? '+' : '−'}${DD_PTS}</span>
-          <p class="text-[.97rem] leading-snug min-w-0">${won ? `Right, that is <b>${esc(the(C[dd.a2]))}</b>. ${DD_PTS} more points.` : `${q.ddPick === null ? 'Out of time. ' : ''}That is <b>${esc(the(C[dd.a2]))}</b>. The Double Down costs you ${DD_PTS}.`}</p>
+          <span class="fx-stamp ${won ? 'bonus' : 'no'}">Double Down<br>${won ? '+' + ddWin() : '−' + DD_PTS}</span>
+          <p class="text-[.97rem] leading-snug min-w-0">${won ? `Right, that is <b>${esc(the(C[dd.a2]))}</b>. ${ddWin()} more points${ddWin() > DD_PTS ? '. Merry Christmas! 🎄' : '.'}` : `${q.ddPick === null ? 'Out of time. ' : ''}That is <b>${esc(the(C[dd.a2]))}</b>. The Double Down costs you ${DD_PTS}.`}</p>
         </div>${opts}${facts(C[dd.a2])}${nextBtn()}`;
     }
     if (q.phase === 'guess') {
