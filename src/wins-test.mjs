@@ -247,5 +247,15 @@ await RS.screenshot({ path: 'r2-wins.png', fullPage: true }); await overflow(RS,
 await RS.click('[data-act=back]'); await enter(RS, 'Morgan'); assert((await txt(RS, '#fx-usual-card')).includes('Your usual score is 600'), 'the Today’s challenge card shows her usual score: ' + await txt(RS, '#fx-usual-card')); await RS.screenshot({ path: 'r1-card.png' });
 await daily(RS); assert(/(above|below) your usual 600|Right on your usual 600/.test(await txt(RS, '#fx-usual')), 'after playing, the result is set against her usual: ' + await txt(RS, '#fx-usual')); await RS.screenshot({ path: 'r3-result.png' });
 
+// ---- 7. Rising Star of the Month: the most Rising Stars in a month opens the next with 2,500
+eq(await RS.evaluate(() => [...window.__fx.comebacks(window.__fx.daysBook())].flatMap(([m, l]) => l.filter(c => c.kind === 'rise')).length), 0, 'nothing while January is still running');
+await setDay(RS, '2027-02-01'); await RS.reload(); await RS.waitForTimeout(250);
+const rm = await RS.evaluate(() => [...window.__fx.comebacks(window.__fx.daysBook())].flatMap(([m, l]) => l.filter(c => c.kind === 'rise').map(c => `${m}:${c.name}+${c.pts} (${c.stars} from ${c.from})`)).join(' | '));
+eq(rm, '2027-02:Morgan+2500 (2 from 2027-01)', 'Morgan, with two Rising Stars to Casey’s one, opens February with 2,500');
+eq(await RS.evaluate(() => window.__fx.winsTable('2027-02', undefined, 'points').map(e => `${e.name} ${e.points}/${e.played}`).join(' | ')), 'Morgan 2500/0', 'counted in February’s points from the first day');
+await RS.evaluate(() => { const b = document.querySelector('[data-act=board]'); if (b) b.click(); }); await RS.waitForTimeout(150); if (!(await RS.locator('[data-act=tab][data-v=wins]').count())) { await RS.click('[data-act=home]').catch(() => {}); await openWins(RS); } else await RS.click('[data-act=tab][data-v=wins]');
+assert((await txt(RS, '#fx-rise-month')).includes('Rising Star of the Month: Morgan earned the most Rising Stars last month (2) and starts February with +2,500'), 'the standings say so: ' + await txt(RS)); assert((await txt(RS, '#fx-rise-key')).includes('most Rising Stars in a month starts the next month with +2,500'), 'and the rule is explained');
+await RS.screenshot({ path: 'r4-month.png', fullPage: true }); await overflow(RS, 'rising star of the month');
+
 await browser.close(); mock.close();
 console.log(errors.length ? errors.join('\n') : 'DAILY WINS CHECKS PASSED');

@@ -862,7 +862,7 @@
      score is the middle one of the player's last RISE_SPAN daily scores before that day, once they have RISE_MIN of them; a day
      not played is simply not counted. The day's top scorer cannot also take it (it passes to the next player), nobody takes it
      on a day no one beats their usual, and level on the gain the faster time has it. Worked out from the days' scores. */
-  const RISE_FROM = '2027-01-01', RISE_PTS = 250, RISE_SPAN = 14, RISE_MIN = 5;
+  const RISE_FROM = '2027-01-01', RISE_PTS = 250, RISE_SPAN = 14, RISE_MIN = 5, RISE_MONTH_PTS = 2500;
   const middle = a => { const v = [...a].sort((x, y) => x - y), n = v.length; return n % 2 ? v[(n - 1) / 2] : Math.round((v[n / 2 - 1] + v[n / 2]) / 2); };
   const r_gain = c => Math.max(0, c.r.score) - c.usual;
   const usualOf = past => past && past.length >= RISE_MIN ? middle(past.slice(-RISE_SPAN)) : null;
@@ -915,6 +915,14 @@
       }
       const loyal = [...tot.values()].filter(e => e.played === days);
       if (loyal.length) { const low = Math.min(...loyal.map(e => e.pts)); out.set(nextMonth(m), loyal.filter(e => e.pts === low).map(e => ({ pid: e.pid, name: e.name, avatar: e.avatar, pts: COMEBACK_PTS, from: m }))); }
+      // Rising Star of the Month: the most Rising Stars in the month (level: the larger total gain; still level: each) starts the next with RISE_MONTH_PTS.
+      // A player may hold this and the Lucky Loser head start together.
+      if (m >= RISE_FROM.slice(0, 7)) {
+        const stars = new Map();
+        for (const [date, list] of sk.events) if (date.startsWith(m)) for (const ev of list) if (ev.kind === 'rise') { const e = stars.get(ev.pid) || { pid: ev.pid, name: ev.name, avatar: ev.avatar || '', stars: 0, gain: 0 }; e.name = ev.name; e.stars++; e.gain += ev.gain; stars.set(ev.pid, e); }
+        if (stars.size) { const most = Math.max(...[...stars.values()].map(e => e.stars)), top = [...stars.values()].filter(e => e.stars === most), gain = Math.max(...top.map(e => e.gain));
+          out.set(nextMonth(m), [...(out.get(nextMonth(m)) || []), ...top.filter(e => e.gain === gain).map(e => ({ pid: e.pid, name: e.name, avatar: e.avatar, pts: RISE_MONTH_PTS, from: m, kind: 'rise', stars: e.stars }))]); }
+      }
     }
     return out;
   }
@@ -2057,7 +2065,8 @@
     feats.unshift(...runs);
     // the first results of a month announce who starts it with the comeback bonus
     if ([...book.keys()].filter(k => k.startsWith(month)).sort()[0] === date) for (const c of comebacks(upTo).get(month) || [])
-      feats.unshift(`🍀 Lucky Loser: ${c.name} played every day in ${MONTH_NAMES[+c.from.slice(5) - 1]} and starts ${monthName} with +${fmt(c.pts)}!`);
+      feats.unshift(c.kind === 'rise' ? `🌟 Rising Star of the Month: ${c.name} earned ${c.stars} Rising Star${c.stars === 1 ? '' : 's'} in ${MONTH_NAMES[+c.from.slice(5) - 1]} and starts ${monthName} with +${fmt(c.pts)}!`
+        : `🍀 Lucky Loser: ${c.name} played every day in ${MONTH_NAMES[+c.from.slice(5) - 1]} and starts ${monthName} with +${fmt(c.pts)}!`);
     return [`🌍 Flag Explorer · ${many() ? family().name : `Today's challenge`}`, dayLabel(date), '', head, ...(feats.length ? ['', ...feats] : []), '', ...lines, '', `📊 ${monthName} points${span}`, ...board,
       ...(link ? ['', `Play today's flags: ${link}`] : [])].join('\n');
   }
@@ -2118,7 +2127,8 @@
       <ol id="fx-wins">${rows}</ol>
       <p class="font-script text-lg text-center mt-4" id="fx-wins-foot">${foot}</p>
       ${lastMonth ? `<p class="text-sm text-center mt-1" id="fx-wins-last">${lastMonth}</p>` : ''}
-      ${!all && (comebacks(book).get(month) || []).length ? `<p class="text-sm text-center mt-1" id="fx-comeback">🍀 Lucky Loser: ${nameList(comebacks(book).get(month))} played every day last month and ${comebacks(book).get(month).length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(COMEBACK_PTS)}.</p>` : ''}
+      ${(heads => `${!all && heads.filter(c => !c.kind).length ? `<p class="text-sm text-center mt-1" id="fx-comeback">🍀 Lucky Loser: ${nameList(heads.filter(c => !c.kind))} played every day last month and ${heads.filter(c => !c.kind).length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(COMEBACK_PTS)}.</p>` : ''}
+      ${!all && heads.filter(c => c.kind === 'rise').length ? `<p class="text-sm text-center mt-1" id="fx-rise-month">🌟 Rising Star of the Month: ${nameList(heads.filter(c => c.kind === 'rise'))} earned the most Rising Stars last month (${heads.find(c => c.kind === 'rise').stars}) and ${heads.filter(c => c.kind === 'rise').length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(RISE_MONTH_PTS)}.</p>` : ''}`)(comebacks(book).get(month) || [])}
       ${recent ? `<p class="fx-label mt-6">Recent winners</p><ul class="mt-1" id="fx-days">${recent}</ul>` : ''}
       ${recordsHTML(book)}
       ${hallOfFame()}
@@ -2128,7 +2138,7 @@
         ? `Points add up every score in Today's challenge, so every day played counts. Only the first try each day is scored. Today's score is added at midnight.`
         : `The top score in Today's challenge wins the day. Level on points, the faster time wins; level on both, each player gets a win. Today's winner is counted at midnight.`}</p>
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-comeback-key">🍀 Lucky Loser: play Today's challenge every single day of a month, and if you finish with the fewest points of everyone who did, you start the next month with +${fmt(COMEBACK_PTS)}.</p>
-      ${todayKey() >= RISE_FROM ? `<p class="text-sm text-ink-soft text-center mt-2" id="fx-rise-key">⭐ Rising Star: each day, whoever beats their own usual score by the most wins +${RISE_PTS}. The day's top scorer cannot take it as well, and a tie goes to the faster time. Your usual is the middle of your last ${RISE_SPAN} daily scores, once you have played ${RISE_MIN} days.</p>` : ''}
+      ${todayKey() >= RISE_FROM ? `<p class="text-sm text-ink-soft text-center mt-2" id="fx-rise-key">⭐ Rising Star: each day, whoever beats their own usual score by the most wins +${RISE_PTS}. The day's top scorer cannot take it as well, and a tie goes to the faster time. Your usual is the middle of your last ${RISE_SPAN} daily scores, once you have played ${RISE_MIN} days. 🌟 The player with the most Rising Stars in a month starts the next month with +${fmt(RISE_MONTH_PTS)}.</p>` : ''}
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-streak-key">🔥 Win streaks: win ${BREAK_AT} days in a row for +${STREAK_PTS(3)} points, and 5 in a row for +${STREAK_PTS(5)} more (again every 5 after that). Win the day that ends someone's streak of ${BREAK_AT} or more for +${BREAK_PTS}, even if they did not play.</p>`;
   }
 
