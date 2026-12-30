@@ -212,9 +212,9 @@ assert((await txt(K, '#fx-comeback-key')).includes('every single day'), 'and exp
 // December is played: the bonus counts in January's points, is announced with the first day's results, and all time
 await K.evaluate(() => { const d = JSON.parse(localStorage.getItem('fx-days')); d['2027-01-01'] = [{ name: 'Alex', avatar: '🦊', score: 900, streak: 0, clock: false, perfect: false, t: 5000 }, { name: 'Casey', avatar: '🦊', score: 400, streak: 0, clock: false, perfect: false, t: 5001 }]; localStorage.setItem('fx-days', JSON.stringify(d)); });
 await setDay(K, '2027-01-02'); await K.reload(); await K.waitForTimeout(250);
-eq(await K.evaluate(() => window.__fx.winsTable('2027-01', undefined, 'points').map(e => `${e.name} ${e.points}`).join(' | ')), 'Casey 5400 | Alex 900', 'the head start counts in January');
-const d1 = await K.evaluate(() => window.__fx.dayText('2027-01-01')); assert(d1.includes('🍀 Lucky Loser: Casey played every day in December and starts January with +5,000!') && d1.includes('Casey 5,400 (incl. +5,000 bonus)'), 'the first results of the month announce it: ' + d1.split('\n').slice(3, 6).join(' / '));
-eq(await K.evaluate(() => window.__fx.winsTable('all', undefined, 'points').find(e => e.name === 'Casey').points), 31 * 150 + 5000 + 400, 'and in the all-time points');
+eq(await K.evaluate(() => window.__fx.winsTable('2027-01', undefined, 'points').map(e => `${e.name} ${e.points}`).join(' | ')), 'Casey 5650 | Alex 900', 'the head start counts in January (with 250 for Casey as the day’s Rising Star: 400 against a usual 150)');
+const d1 = await K.evaluate(() => window.__fx.dayText('2027-01-01')); assert(d1.includes('🍀 Lucky Loser: Casey played every day in December and starts January with +5,000!') && d1.includes('Casey 5,650 (incl. +5,250 bonus)') && d1.includes('⭐ Rising Star: Casey, 250 above their usual 150! +250'), 'the first results of the month announce it: ' + d1.split('\n').slice(3, 6).join(' / '));
+eq(await K.evaluate(() => window.__fx.winsTable('all', undefined, 'points').find(e => e.name === 'Casey').points), 31 * 150 + 5000 + 400 + 250, 'and in the all-time points');
 // level on the fewest points: each gets it; nobody played every day: nobody does
 const tie = await K.evaluate(() => { const b = new Map(); for (let d = 1; d <= 31; d++) b.set(`2026-12-${String(d).padStart(2, '0')}`, [{ name: 'Alex', score: 100, t: d }, { name: 'Robin', score: 100, t: d + 100 }, { name: 'Casey', score: 900, t: d + 200 }]); return (window.__fx.comebacks(b).get('2027-01') || []).map(c => c.name).join(); });
 eq(tie, 'Alex,Robin', 'level on the fewest points, each gets the head start');
@@ -227,6 +227,25 @@ const recs = await K.evaluate(() => { const b = new Map([['2026-12-01', [{ name:
 eq(recs, 'Alex 2180 02 | Robin 2180 01 | Casey 2180 02', 'one line each, the best day, the faster time first');
 await openWins(K); eq(await K.locator('#fx-records li').count() > 0, true, 'the Daily wins screen lists the record scores'); assert((await txt(K, '#fx-records')).includes('2,180'), 'and says the most a day can score');
 await K.screenshot({ path: 'v10-records.png', fullPage: true }); await overflow(K, 'records');
+
+// ---- 6. Rising Star, from 1 January 2027: beat your own usual score by the most
+const RS = await device('RS', false, '2027-01-05');
+{ const days = {}, r = (name, score, ms) => ({ name, avatar: '🦊', score, streak: 0, clock: false, t: 1, ms });
+  for (let d = 20; d <= 31; d++) { const k = `2026-12-${d}`; days[k] = [r('Alex', 2000, 60000), r('Morgan', d === 30 ? 1500 : 600, 80000), r('Casey', 1100, 70000)]; if (d >= 29) days[k].push(r('Sam', 400, 90000)); }
+  days['2027-01-01'] = [r('Alex', 2180, 60000), r('Morgan', 1000, 80000), r('Casey', 1150, 70000), r('Sam', 900, 90000)];      // Alex tops the day; Morgan is 400 up on her usual 600; Sam has only three days behind him
+  days['2027-01-02'] = [r('Alex', 1500, 60000), r('Casey', 1900, 70000), r('Morgan', 650, 80000)];                              // Casey wins the day (800 up, but the top scorer cannot take both); Morgan is 50 up
+  days['2027-01-03'] = [r('Alex', 1900, 60000), r('Morgan', 500, 80000), r('Casey', 1000, 70000)];                              // nobody beats their usual
+  days['2027-01-04'] = [r('Alex', 2100, 60000), r('Morgan', 800, 90000), r('Casey', 1300, 60000)];                              // Morgan and Casey both 200 up: Casey was faster
+  await RS.evaluate(d => localStorage.setItem('fx-days', JSON.stringify(d)), days); await RS.reload(); await RS.waitForTimeout(250); }
+const rise = await RS.evaluate(() => { const sk = window.__fx.streaksOf(window.__fx.daysBook()); return [...sk.events].flatMap(([d, l]) => l.filter(e => e.kind === 'rise').map(e => `${d.slice(5)} ${e.name} +${e.gain} on ${e.usual} (${e.pts})`)).join(' | '); });
+eq(rise, '01-01 Morgan +400 on 600 (250) | 01-02 Morgan +50 on 600 (250) | 01-04 Casey +200 on 1100 (250)', 'the Rising Star each day: not the top scorer, not a new player, nobody on a day no one improves, the faster of two level, and nothing before January');
+eq(await RS.evaluate(() => window.__fx.usualFor('Morgan')), 600, 'a usual score is the middle of the last fourteen'); eq(await RS.evaluate(() => window.__fx.usualFor('Sam')), null, 'and needs five days of play');
+assert((await RS.evaluate(() => window.__fx.winsTable('2027-01', window.__fx.daysBook(), 'points').find(e => e.name === 'Morgan').points)) === 1000 + 650 + 500 + 800 + 500, 'Morgan’s January points include two Rising Star bonuses');
+assert((await RS.evaluate(() => window.__fx.dayText('2027-01-01'))).includes('⭐ Rising Star: Morgan, 400 above their usual 600! +250'), 'the copied results name the Rising Star');
+await openWins(RS); assert((await txt(RS, '#fx-rise-key')).includes('whoever beats their own usual score by the most wins +250'), 'the standings explain it'); eq(await RS.locator('.fx-rise').count(), 3, 'recent days name their Rising Star');
+await RS.screenshot({ path: 'r2-wins.png', fullPage: true }); await overflow(RS, 'rising star');
+await RS.click('[data-act=back]'); await enter(RS, 'Morgan'); assert((await txt(RS, '#fx-usual-card')).includes('Your usual score is 600'), 'the Today’s challenge card shows her usual score: ' + await txt(RS, '#fx-usual-card')); await RS.screenshot({ path: 'r1-card.png' });
+await daily(RS); assert(/(above|below) your usual 600|Right on your usual 600/.test(await txt(RS, '#fx-usual')), 'after playing, the result is set against her usual: ' + await txt(RS, '#fx-usual')); await RS.screenshot({ path: 'r3-result.png' });
 
 await browser.close(); mock.close();
 console.log(errors.length ? errors.join('\n') : 'DAILY WINS CHECKS PASSED');

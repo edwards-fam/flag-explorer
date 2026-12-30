@@ -896,9 +896,25 @@
      a day nobody played ends every streak. Whoever wins the day that ends a streak of three or more gets +250 for breaking it,
      whether or not the player on the streak played. Like the wins, all of it is worked out from the days' scores. */
   const STREAK_FROM = '2026-11-08';
+  /* Rising Star, from RISE_FROM. Each day, the player who beats their own usual score by the most earns RISE_PTS. The usual
+     score is the middle one of the player's last RISE_SPAN daily scores before that day, once they have RISE_MIN of them; a day
+     not played is simply not counted. The day's top scorer cannot also take it (it passes to the next player), nobody takes it
+     on a day no one beats their usual, and level on the gain the faster time has it. Worked out from the days' scores. */
+  const RISE_FROM = '2027-01-01', RISE_PTS = 250, RISE_SPAN = 14, RISE_MIN = 5;
+  const middle = a => { const v = [...a].sort((x, y) => x - y), n = v.length; return n % 2 ? v[(n - 1) / 2] : Math.round((v[n / 2 - 1] + v[n / 2]) / 2); };
+  const r_gain = c => Math.max(0, c.r.score) - c.usual;
+  const usualOf = past => past && past.length >= RISE_MIN ? middle(past.slice(-RISE_SPAN)) : null;
+  // a player's usual score as it stands today, in the group on show
+  function usualFor(name, book = daysBook()) {
+    const pid = pidOf(name), past = [];
+    for (const k of [...book.keys()].sort()) for (const r of book.get(k)) if (pidOf(r.name) === pid) past.push(Math.max(0, r.score));
+    return usualOf(past);
+  }
   const STREAK_PTS = n => n === 3 ? 250 : n >= 5 && n % 5 === 0 ? 500 : 0, BREAK_PTS = 250, BREAK_AT = 3;
   function streaksOf(book, until = dayShift(todayKey(), -1)) {      // until: the last day counted (a day nobody played still ends streaks)
     const events = new Map(), bonus = new Map(), run = new Map(), names = new Map(), dates = [...book.keys()].filter(k => k >= STREAK_FROM).sort();
+    const past = new Map(), every = [...book.keys()].sort(); let fed = 0;
+    const feed = before => { for (; fed < every.length && every[fed] < before; fed++) for (const r of book.get(every[fed])) { const pid = pidOf(r.name); past.set(pid, [...(past.get(pid) || []), Math.max(0, r.score)]); } };
     const add = (date, ev) => { events.set(date, [...(events.get(date) || []), ev]); if (ev.pts) { const b = bonus.get(date) || new Map(); b.set(ev.pid, (b.get(ev.pid) || 0) + ev.pts); bonus.set(date, b); } };
     if (dates.length) for (let k = dates[0]; k <= until; k = dayShift(k, 1)) {
       const rows = book.get(k) || [], won = rows.length ? dayWinners(rows) : [], ids = new Set(won.map(r => pidOf(r.name)));
@@ -910,6 +926,12 @@
         if (n >= 2) add(k, { kind: 'run', pid, name: r.name, n, pts: STREAK_PTS(n) });
       }
       for (const [pid, n] of broken) for (const r of won) add(k, { kind: 'break', pid: pidOf(r.name), name: r.name, of: names.get(pid) || pid, n, pts: BREAK_PTS });
+      if (k >= RISE_FROM && rows.length) {
+        feed(k);
+        const up = rows.filter(r => !ids.has(pidOf(r.name))).map(r => ({ r, usual: usualOf(past.get(pidOf(r.name))) })).filter(c => c.usual !== null && r_gain(c) > 0);
+        if (up.length) { const top = Math.max(...up.map(r_gain)), speed = c => Number.isFinite(c.r.ms) ? c.r.ms : Infinity, best = up.filter(c => r_gain(c) === top), fast = Math.min(...best.map(speed));
+          for (const c of best.filter(c => speed(c) === fast)) add(k, { kind: 'rise', pid: pidOf(c.r.name), name: c.r.name, avatar: c.r.avatar, gain: top, usual: c.usual, pts: RISE_PTS }); }
+      }
     }
     const current = new Map([...run].filter(([, n]) => n >= 2));      // as the last finished day left them
     return { events, bonus, current };
@@ -1963,7 +1985,7 @@
       <div class="grid gap-2 mt-3">
         <button type="button" class="fx-mode" data-act="opt" data-k="mode" data-v="daily" aria-pressed="${daily}">
           <span class="flex items-baseline justify-between gap-3"><b>Today's challenge</b><span class="fx-label">${todayLabel()}</span></span>
-          <small>${played ? `You scored ${fmt(played.score)} today. Playing again is practice and is not recorded.` : `The same ten flags for everyone today. Your first try is the one that counts, and the top score wins the day.${xmasDay() && ddOn() ? ` <b id="fx-xmas">🎄 Christmas bonus: Double Down pays ${XMAS_WIN} today.</b>` : ''}${dayTimed() ? ` ${DAY_CLOCK} seconds to answer each flag and bonus question; the faster time breaks a tie.` : ''}`}</small>
+          <small>${played ? `You scored ${fmt(played.score)} today. Playing again is practice and is not recorded.` : `The same ten flags for everyone today. Your first try is the one that counts, and the top score wins the day.${todayKey() >= RISE_FROM ? ` <span id="fx-usual-card">${usualFor(P.name) === null ? `⭐ Rising Star: after ${RISE_MIN} days of play you will have a usual score to beat.` : `⭐ Your usual score is <b>${fmt(usualFor(P.name))}</b>. Beat it by more than anyone else and win +${RISE_PTS}.`}</span>` : ''}${xmasDay() && ddOn() ? ` <b id="fx-xmas">🎄 Christmas bonus: Double Down pays ${XMAS_WIN} today.</b>` : ''}${dayTimed() ? ` ${DAY_CLOCK} seconds to answer each flag and bonus question; the faster time breaks a tie.` : ''}`}</small>
         </button>
         <button type="button" class="fx-mode" data-act="opt" data-k="mode" data-v="free" aria-pressed="${O.mode === 'free'}">
           <span><b>Free play</b></span>
@@ -2068,6 +2090,7 @@
     const link = /^https:$/.test(location.protocol) ? location.href.split(/[?#]/)[0] : '';
     const feats = featsOn(date).map(featLine);
     const runs = (streaksOf(upTo, date).events.get(date) || []).map(ev => ev.kind === 'break' ? `💥 ${ev.name} ended ${ev.of}'s ${ev.n}-day win streak! +${ev.pts}`
+      : ev.kind === 'rise' ? `⭐ Rising Star: ${ev.name}, ${fmt(ev.gain)} above their usual ${fmt(ev.usual)}! +${ev.pts}`
       : ev.pts ? `🔥 ${ev.name}: ${ev.n} wins in a row! +${ev.pts}` : `🔥 ${ev.name} has won ${ev.n} in a row`);
     feats.unshift(...runs);
     // the first results of a month announce who starts it with the comeback bonus
@@ -2115,8 +2138,9 @@
     const before = dayShift(month + '-01', -1).slice(0, 7), past = all ? [] : winsTable(before, book, by).filter(e => e.place === 1);
     const lastMonth = past.length ? `${MONTH_NAMES[+before.slice(5) - 1]} went to ${nameList(past)} with ${count(past[0])}${past.length > 1 ? ' each' : ''}.` : '';
     const days = [...book.keys()], pickDay = days.includes(S.shareDay) ? S.shareDay : days[days.length - 1];
-    const recent = [...book].slice(-7).reverse().map(([date, day]) => { const won = dayWinners(day);
-      return `<li><button type="button" class="fx-day" data-act="share-day" data-v="${date}" aria-pressed="${date === pickDay}"><span class="fx-label">${dayLabel(date)}</span><span class="fx-clip whitespace-nowrap min-w-0">${won.map(r => `<span aria-hidden="true">${esc(r.avatar)}</span> ${esc(r.name)}`).join(' · ')}</span><span class="fx-num">${fmt(won[0].score)}</span></button></li>`; }).join('');
+    const risen = streaksOf(book).events;
+    const recent = [...book].slice(-7).reverse().map(([date, day]) => { const won = dayWinners(day), stars = (risen.get(date) || []).filter(ev => ev.kind === 'rise');
+      return `<li><button type="button" class="fx-day" data-act="share-day" data-v="${date}" aria-pressed="${date === pickDay}"><span class="fx-label">${dayLabel(date)}</span><span class="fx-clip whitespace-nowrap min-w-0">${won.map(r => `<span aria-hidden="true">${esc(r.avatar)}</span> ${esc(r.name)}`).join(' · ')}</span><span class="fx-num">${fmt(won[0].score)}</span></button>${stars.length ? `<p class="fx-label fx-rise" style="padding:0 0 .45rem">⭐ ${stars.map(ev => esc(ev.name)).join(' · ')} · ${fmt(stars[0].gain)} above usual · +${RISE_PTS}</p>` : ''}</li>`; }).join('');
     const share = pickDay ? `<p class="fx-label mt-6" id="fx-share-l">Share with the family</p>
       <p class="text-sm text-ink-soft mt-1">The results for <b class="font-semibold" id="fx-share-day">${dayLabel(pickDay)}</b>, ready to paste into a text. Tap a day above to choose another.</p>
       <button class="fx-go mt-3" data-act="copy-day" data-v="${pickDay}" id="fx-copy-day">Copy results</button>
@@ -2142,6 +2166,7 @@
         ? `Points add up every score in Today's challenge, so every day played counts. Only the first try each day is scored. Today's score is added at midnight.`
         : `The top score in Today's challenge wins the day. Level on points, the faster time wins; level on both, each player gets a win. Today's winner is counted at midnight.`}</p>
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-comeback-key">🍀 Lucky Loser: play Today's challenge every single day of a month, and if you finish with the fewest points of everyone who did, you start the next month with +${fmt(COMEBACK_PTS)}.</p>
+      ${todayKey() >= RISE_FROM ? `<p class="text-sm text-ink-soft text-center mt-2" id="fx-rise-key">⭐ Rising Star: each day, whoever beats their own usual score by the most wins +${RISE_PTS}. The day's top scorer cannot take it as well, and a tie goes to the faster time. Your usual is the middle of your last ${RISE_SPAN} daily scores, once you have played ${RISE_MIN} days.</p>` : ''}
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-streak-key">🔥 Win streaks: win ${BREAK_AT} days in a row for +${STREAK_PTS(3)} points, and 5 in a row for +${STREAK_PTS(5)} more (again every 5 after that). Win the day that ends someone's streak of ${BREAK_AT} or more for +${BREAK_PTS}, even if they did not play.</p>`;
   }
 
@@ -2693,6 +2718,7 @@
         <p class="font-script text-lg mt-1">the rank earned by ${esc(P.name)}</p>`}
         <p class="mt-3 flex items-baseline gap-2"><span class="fx-num text-5xl leading-none">${fmt(S.score)}</span><span class="fx-label">points</span></p>
         ${daily && S.limit ? `<p class="fx-label mt-2" id="fx-time">Time <span class="fx-num">${timeText(S.ms || 0)}</span> · breaks a tie</p>` : ''}
+        ${daily && !S.practice && todayKey() >= RISE_FROM && usualFor(P.name) !== null ? (u => `<p class="fx-label mt-1" id="fx-usual">⭐ ${S.score > u ? `${fmt(S.score - u)} above your usual ${fmt(u)}` : S.score < u ? `${fmt(u - S.score)} below your usual ${fmt(u)}` : `Right on your usual ${fmt(u)}`}</p>`)(usualFor(P.name)) : ''}
         ${S.place ? `<p class="mt-5"><span class="fx-stamp bonus">${daily ? `Today's table` : 'High score'}<br>${ORD[S.place - 1]} place</span></p>` : ''}
         ${S.newBest ? `<p class="fx-label mt-4" style="color:var(--ochre)">New personal best</p>` : ''}
         ${S.practice ? `<p class="fx-label mt-4">Practice replay: not recorded</p>` : ''}
