@@ -60,6 +60,11 @@ const kindsOf = p => p.evaluate(() => { const f = window.__fx, n = {}; for (cons
 const rOld = await kindsOf(B); assert(rOld.IR && rOld.SD, 'Iran was still asked its region in November');
 const B1 = await page('2026-12-01'), rNew = await kindsOf(B1);
 assert(['IR', 'AF', 'CY', 'AM', 'AZ', 'GE', 'SD'].every(a => !rNew[a]), 'the debatable regions are not asked from 1 December: ' + JSON.stringify(rNew)); assert(rNew.IN, 'India still gets the region question');
+// from 2 January 2027 the "how many countries border it" question is gone; every country still has a question
+const J = await page('2027-01-02');
+const jan = await J.evaluate(() => { const f = window.__fx, kinds = new Set(), none = []; for (const a of f.POOL) { let ok = false; for (let i = 0; i < 40; i++) { const b = f.buildRound([a], 'Alex')[0].bonus; if (b && b.kind) { kinds.add(b.kind); ok = true; } } if (!ok) none.push(a); } return { kinds: [...kinds].sort(), none }; });
+eq(JSON.stringify(jan.kinds), JSON.stringify(['capital', 'capitalOf', 'continent', 'most', 'neighbour', 'population', 'region']), 'seven kinds from 2 January, without the count of borders'); eq(jan.none.join(), '', 'and every country still gets a bonus question');
+
 // a player is not given the same kind twice running for a country
 const runs = await B.evaluate(() => {
   const f = window.__fx, seq = [];
