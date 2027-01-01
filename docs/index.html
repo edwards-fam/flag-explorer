@@ -1743,7 +1743,7 @@
   /* Language and Currency questions, from NEWQ_FROM; the "part of the world" question is retired the same day (Patrick: it
      tests labels nobody learns). FACTS holds, for each country: the languages that can be the answer, its other official
      languages, the currencies that can be the answer, and any others it uses. */
-  const NEWQ_FROM = '2027-01-03', NEW_KINDS = ['language', 'currency'], FACTS = D.q || {};
+  const NEWQ_FROM = '2027-01-02', NEW_KINDS = ['language', 'currency'], FACTS = D.q || {};
   const fact = (a2, i) => FACTS[a2] && FACTS[a2][i] ? FACTS[a2][i].split('|') : [];
   // the languages a country can lend as a wrong answer: those it can be asked about, or failing that its own national one
   const TONGUES = {}; for (const a of Object.keys(FACTS)) TONGUES[a] = fact(a, 0).length ? fact(a, 0) : fact(a, 1).slice(0, 1);

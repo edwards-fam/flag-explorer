@@ -64,13 +64,13 @@ assert(['IR', 'AF', 'CY', 'AM', 'AZ', 'GE', 'SD'].every(a => !rNew[a]), 'the deb
 // from 2 January 2027 the "how many countries border it" question is gone; every country still has a question
 const J = await page('2027-01-02');
 const jan = await J.evaluate(() => { const f = window.__fx, kinds = new Set(), none = []; for (const a of f.POOL) { let ok = false; for (let i = 0; i < 40; i++) { const b = f.buildRound([a], 'Alex')[0].bonus; if (b && b.kind) { kinds.add(b.kind); ok = true; } } if (!ok) none.push(a); } return { kinds: [...kinds].sort(), none }; });
-eq(JSON.stringify(jan.kinds), JSON.stringify(['capital', 'capitalOf', 'continent', 'most', 'neighbour', 'population', 'region']), 'seven kinds from 2 January, without the count of borders'); eq(jan.none.join(), '', 'and every country still gets a bonus question');
+assert(!jan.kinds.includes('borders') && !jan.kinds.includes('region'), 'from 2 January neither the count of borders nor the region is asked: ' + jan.kinds); eq(jan.none.join(), '', 'and every country still gets a bonus question');
 
-// from 3 January 2027: Language and Currency join, and "which part of the world" is gone
-const N = await page('2027-01-03');
+// from 2 January 2027: Language and Currency join, and "which part of the world" is gone
+const N = await page('2027-01-02');
 const jan3 = await N.evaluate(() => { const f = window.__fx, kinds = new Set(), none = []; for (const a of f.POOL) { let ok = false; for (let i = 0; i < 60; i++) { const b = f.buildRound([a], 'Alex')[0].bonus; if (b && b.kind) { kinds.add(b.kind); ok = true; } } if (!ok) none.push(a); } return { kinds: [...kinds].sort(), none }; });
-eq(JSON.stringify(jan3.kinds), JSON.stringify(['capital', 'capitalOf', 'continent', 'currency', 'language', 'most', 'neighbour', 'population']), 'eight kinds from 3 January: language and currency in, region out'); eq(jan3.none.join(), '', 'every country still gets a bonus question');
-eq(JSON.stringify(await J.evaluate(() => { const f = window.__fx, kinds = new Set(); for (let i = 0; i < 150; i++) f.buildRound(f.deck(f.POOL, 10).slice(0, 10), 'Alex').forEach(r => kinds.add(r.bonus.kind)); return [...kinds].sort(); })), JSON.stringify(['capital', 'capitalOf', 'continent', 'most', 'neighbour', 'population', 'region']), 'and on 2 January neither new kind is asked yet');
+eq(JSON.stringify(jan3.kinds), JSON.stringify(['capital', 'capitalOf', 'continent', 'currency', 'language', 'most', 'neighbour', 'population']), 'eight kinds from 2 January: language and currency in, borders and region out'); eq(jan3.none.join(), '', 'every country still gets a bonus question');
+{ const D1 = await page('2027-01-01'); eq(JSON.stringify(await D1.evaluate(() => { const f = window.__fx, kinds = new Set(); for (let i = 0; i < 150; i++) f.buildRound(f.deck(f.POOL, 10).slice(0, 10), 'Alex').forEach(r => kinds.add(r.bonus.kind)); return [...kinds].sort(); })), JSON.stringify(['borders', 'capital', 'capitalOf', 'continent', 'most', 'neighbour', 'population', 'region']), 'and 1 January is unchanged, so that day’s challenge stays the same for everyone'); }
 const newq = await N.evaluate(() => { const f = window.__fx, C = f.C, out = [], seen = { language: 0, currency: 0 };
   for (const a of f.POOL) { const c = C[a];
     if (f.fact(a, 0).length) for (let n = 0; n < 12; n++) { seen.language++; const q = f.BONUS_MAKERS.language(c), right = q.options[q.answer], mine = [...f.fact(a, 0), ...f.fact(a, 1)];
