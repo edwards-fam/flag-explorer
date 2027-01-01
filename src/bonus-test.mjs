@@ -25,6 +25,7 @@ const bad = await B.evaluate(() => {
   for (const a of f.POOL) for (const kind of Object.keys(f.BONUS_MAKERS)) {
     const c = C[a];
     if (kind === 'neighbour' && !c.borders.length) continue;
+    if (kind === 'language' || kind === 'currency') continue;        // checked on their own, further down
     for (let n = 0; n < 4; n++) {
       const q = f.BONUS_MAKERS[kind](c), right = q.options[q.answer];
       if (q.options.length !== 4 || new Set(q.options).size !== 4 || q.answer < 0) { out.push(`${a} ${kind}: options ${JSON.stringify(q.options)}`); break; }
@@ -64,6 +65,23 @@ assert(['IR', 'AF', 'CY', 'AM', 'AZ', 'GE', 'SD'].every(a => !rNew[a]), 'the deb
 const J = await page('2027-01-02');
 const jan = await J.evaluate(() => { const f = window.__fx, kinds = new Set(), none = []; for (const a of f.POOL) { let ok = false; for (let i = 0; i < 40; i++) { const b = f.buildRound([a], 'Alex')[0].bonus; if (b && b.kind) { kinds.add(b.kind); ok = true; } } if (!ok) none.push(a); } return { kinds: [...kinds].sort(), none }; });
 eq(JSON.stringify(jan.kinds), JSON.stringify(['capital', 'capitalOf', 'continent', 'most', 'neighbour', 'population', 'region']), 'seven kinds from 2 January, without the count of borders'); eq(jan.none.join(), '', 'and every country still gets a bonus question');
+
+// from 3 January 2027: Language and Currency join, and "which part of the world" is gone
+const N = await page('2027-01-03');
+const jan3 = await N.evaluate(() => { const f = window.__fx, kinds = new Set(), none = []; for (const a of f.POOL) { let ok = false; for (let i = 0; i < 60; i++) { const b = f.buildRound([a], 'Alex')[0].bonus; if (b && b.kind) { kinds.add(b.kind); ok = true; } } if (!ok) none.push(a); } return { kinds: [...kinds].sort(), none }; });
+eq(JSON.stringify(jan3.kinds), JSON.stringify(['capital', 'capitalOf', 'continent', 'currency', 'language', 'most', 'neighbour', 'population']), 'eight kinds from 3 January: language and currency in, region out'); eq(jan3.none.join(), '', 'every country still gets a bonus question');
+eq(JSON.stringify(await J.evaluate(() => { const f = window.__fx, kinds = new Set(); for (let i = 0; i < 150; i++) f.buildRound(f.deck(f.POOL, 10).slice(0, 10), 'Alex').forEach(r => kinds.add(r.bonus.kind)); return [...kinds].sort(); })), JSON.stringify(['capital', 'capitalOf', 'continent', 'most', 'neighbour', 'population', 'region']), 'and on 2 January neither new kind is asked yet');
+const newq = await N.evaluate(() => { const f = window.__fx, C = f.C, out = [], seen = { language: 0, currency: 0 };
+  for (const a of f.POOL) { const c = C[a];
+    if (f.fact(a, 0).length) for (let n = 0; n < 12; n++) { seen.language++; const q = f.BONUS_MAKERS.language(c), right = q.options[q.answer], mine = [...f.fact(a, 0), ...f.fact(a, 1)];
+      if (q.options.length !== 4 || new Set(q.options).size !== 4 || q.options.some(o => !o) || !f.fact(a, 0).includes(right) || q.options.some((o, i) => i !== q.answer && mine.includes(o)) || !q.prompt.includes(c.name.replace(/^The /, ''))) { out.push(`${a} language: ${q.prompt} ${JSON.stringify(q.options)} → ${right}`); break; } }
+    if (f.fact(a, 2).length) for (let n = 0; n < 12; n++) { seen.currency++; const q = f.BONUS_MAKERS.currency(c), right = q.options[q.answer], mine = [...f.fact(a, 2), ...f.fact(a, 3)].map(f.moneyKin), kin = q.options.map(f.moneyKin);
+      if (q.options.length !== 4 || new Set(kin).size !== 4 || q.options.some(o => !o) || !f.fact(a, 2).includes(right) || q.options.some((o, i) => i !== q.answer && mine.includes(f.moneyKin(o)))) { out.push(`${a} currency: ${q.prompt} ${JSON.stringify(q.options)} → ${right}`); break; } } }
+  const sample = ['BR', 'AT', 'KE', 'IN', 'CH', 'JP', 'SE', 'SN', 'MX', 'IL'].map(a => { const l = f.fact(a, 0).length ? f.BONUS_MAKERS.language(C[a]) : null, m = f.fact(a, 2).length ? f.BONUS_MAKERS.currency(C[a]) : null; return `${C[a].name}: ${l ? l.options.map((o, i) => i === l.answer ? o.toUpperCase() : o).join('/') : 'no language question'} · ${m ? m.options.map((o, i) => i === m.answer ? o.toUpperCase() : o).join('/') : 'no currency question'}`; });
+  return { out, seen, sample, japan: f.fact('JP', 0).length, names: f.POOL.filter(a => [...f.fact(a, 0), ...f.fact(a, 2)].some(w => C[a].name.toLowerCase().includes(w.toLowerCase().slice(0, 5)))) }; });
+eq(newq.out.join('\n'), '', 'every Language and Currency question is sound: the answer is the country’s own, no wrong answer is also true, and no two currency names are near-twins'); assert(newq.seen.language > 1000 && newq.seen.currency > 1500, 'and plenty were tried: ' + JSON.stringify(newq.seen));
+eq(newq.japan, 0, 'Japan is not asked its language (Japanese would give it away)'); eq(newq.names.join(), '', 'no answer shares its name with the country');
+console.log(newq.sample.join('\n'));
 
 // a player is not given the same kind twice running for a country
 const runs = await B.evaluate(() => {

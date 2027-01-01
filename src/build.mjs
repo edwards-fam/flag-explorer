@@ -12,7 +12,8 @@ const countries = JSON.parse(fs.readFileSync('countries.json', 'utf8')), flags =
 const subs = [...new Set(countries.map(c => c.sub))];
 const rows = countries.map(o => [o.a2, o.name, o.cap, o.cont, subs.indexOf(o.sub), o.pop, o.lat, o.lng, o.borders.join(' '), o.decoys.join(' '), o.ar]);
 const maps = JSON.parse(fs.readFileSync('maps.json', 'utf8'));      // country outlines for the Double Down round (see make-maps.mjs)
-const data = JSON.stringify({ c: rows, f: flags, s: subs, m: maps }).replace(/</g, '\\u003c');      // s: the region names, which the rows refer to by number
+const facts = JSON.parse(fs.readFileSync('facts.json', 'utf8'));      // q: languages and currencies, for two kinds of bonus question
+const data = JSON.stringify({ c: rows, f: flags, s: subs, m: maps, q: facts }).replace(/</g, '\\u003c');      // s: the region names, which the rows refer to by number
 let tpl = fs.readFileSync('template.html', 'utf8');
 if (!tpl.includes('/*__DATA__*/null')) throw new Error('data marker missing from template.html');
 tpl = tpl.replace('/*__DATA__*/null', () => data);

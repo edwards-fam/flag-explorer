@@ -1416,7 +1416,7 @@
   }
   function buildRound(codes, name = null) {
     let bag = [];
-    const kinds = bqOn() ? Object.keys(BONUS_MAKERS) : OLD_KINDS, seen = name && bqOn() ? bqSeen(name) : {};
+    const kinds = bqOn() ? Object.keys(BONUS_MAKERS).filter(k => todayKey() >= NEWQ_FROM || !NEW_KINDS.includes(k)) : OLD_KINDS, seen = name && bqOn() ? bqSeen(name) : {};
     const round = codes.map(a2 => {
       const c = C[a2];
       // One wrong answer always comes from the two closest look-alikes; the other two lean towards the front of the list.
@@ -1427,7 +1427,8 @@
       // for this country are passed over while another will do.
       const on = bqOn();
       const can = { capital: on ? capOK(c) || a2 === 'BO' : capOK(c), continent: !NO_CONT_Q.has(a2), population: true, neighbour: c.borders.length > 0,
-        capitalOf: todayKey() >= CAPOF_FROM || capOK(c) || a2 === 'BO', borders: todayKey() < BORDERS_UNTIL, region: !!SUBS[c.sub] && !CONTS.includes(SUBS[c.sub]) && (todayKey() < MOST_FROM || plain(SUBS[c.sub]) !== plain(c.name)) && (todayKey() < REGION_FROM || !REGION_MOOT.includes(a2)), most: true };      // Micronesia is in Micronesia: not asked
+        capitalOf: todayKey() >= CAPOF_FROM || capOK(c) || a2 === 'BO', borders: todayKey() < BORDERS_UNTIL, language: todayKey() >= NEWQ_FROM && fact(a2, 0).length > 0, currency: todayKey() >= NEWQ_FROM && fact(a2, 2).length > 0,
+        region: todayKey() < NEWQ_FROM && !!SUBS[c.sub] && !CONTS.includes(SUBS[c.sub]) && (todayKey() < MOST_FROM || plain(SUBS[c.sub]) !== plain(c.name)) && (todayKey() < REGION_FROM || !REGION_MOOT.includes(a2)), most: true };      // Micronesia is in Micronesia: not asked
       const ok = t => kinds.includes(t) && can[t], last = (seen[a2] || []).slice(-2), fresh = t => ok(t) && !last.includes(t);
       let k = bag.findIndex(fresh);
       if (k < 0) k = bag.findIndex(ok);
@@ -1701,6 +1702,14 @@
   }
 
   /* ---------- Bonus questions ---------- */
+  /* Language and Currency questions, from NEWQ_FROM; the "part of the world" question is retired the same day (Patrick: it
+     tests labels nobody learns). FACTS holds, for each country: the languages that can be the answer, its other official
+     languages, the currencies that can be the answer, and any others it uses. */
+  const NEWQ_FROM = '2027-01-03', NEW_KINDS = ['language', 'currency'], FACTS = D.q || {};
+  const fact = (a2, i) => FACTS[a2] && FACTS[a2][i] ? FACTS[a2][i].split('|') : [];
+  // the languages a country can lend as a wrong answer: those it can be asked about, or failing that its own national one
+  const TONGUES = {}; for (const a of Object.keys(FACTS)) TONGUES[a] = fact(a, 0).length ? fact(a, 0) : fact(a, 1).slice(0, 1);
+  const moneyKin = n => { const w = plain(n).split(' ').pop(); return /^kro|^koru/.test(w) ? 'kron' : /^ri(y?al|el)$/.test(w) ? 'rial' : /^rup|^rufi/.test(w) ? 'rup' : /^d[ie]nar$/.test(w) ? 'dinar' : /^le[kvu]$/.test(w) ? 'le' : /^som/.test(w) ? 'som' : /^kwa/.test(w) ? 'kwa' : w; };
   const capOK = c => !NO_CAP_Q.has(c.a2) && !plain(c.cap).includes(plain(c.name)) && !plain(c.name).includes(plain(c.cap));
   const BONUS_MAKERS = {
     capital(c) {
@@ -1778,6 +1787,22 @@
       for (const a of others) { if (pick.length >= 4) break; if (pick.every(b => Math.max(C[a].pop, C[b].pop) / Math.min(C[a].pop, C[b].pop) >= 1.3)) pick.push(a); }
       const top = pick.reduce((x, y) => C[y].pop > C[x].pop ? y : x);
       return pack('Most people', 'Which of these countries has the most people?', C[top].name, pick.filter(a => a !== top).map(a => C[a].name));
+    },
+    // From NEWQ_FROM. The answer is one of the country's main official languages; no official language of it is ever a wrong
+    // answer, and a language that gives the country away (Japanese, for Japan) is never the answer.
+    language(c) {
+      const mine = [...fact(c.a2, 0), ...fact(c.a2, 1)], right = shuffle(fact(c.a2, 0))[0], wrong = [];
+      const add = a => { if (a === c.a2) return; for (const l of shuffle(TONGUES[a] || [])) if (wrong.length < 3 && !mine.includes(l) && !wrong.includes(l)) { wrong.push(l); break; } };
+      shuffle(c.borders).forEach(add); shuffle(POOL.filter(a => C[a].cont === c.cont)).forEach(add); shuffle(POOL).forEach(add);
+      return pack('Language', `Which of these is an official language of ${the(c)}?`, right, wrong.slice(0, 3));
+    },
+    // The currency by its plain name (the yen, not "Japanese yen"). Wrong answers are never a currency the country uses, nor
+    // one with a near-identical name to the answer or to each other (krona and krone, rial and riyal).
+    currency(c) {
+      const right = shuffle(fact(c.a2, 2))[0], kin = new Set([...fact(c.a2, 2), ...fact(c.a2, 3)].map(moneyKin)), wrong = [];
+      const add = a => { if (a === c.a2) return; for (const m of shuffle(fact(a, 2))) if (wrong.length < 3 && !kin.has(moneyKin(m))) { kin.add(moneyKin(m)); wrong.push(m); break; } };
+      shuffle(c.borders).forEach(add); shuffle(POOL.filter(a => C[a].cont === c.cont)).forEach(add); shuffle(POOL).forEach(add);
+      return pack('Currency', `Which currency is used in ${the(c)}?`, right, wrong.slice(0, 3));
     }
   };
   function pack(label, prompt, right, wrong) {
@@ -3058,6 +3083,6 @@
   if (hot && hot.snapshot) hot.snapshot(() => ({ S, P, M }));
   if (hot && hot.ready) hot.ready(data => boot(data || liveSaved())); else boot((hot && hot.data) || liveSaved());
 
-  window.__fx = { usualFor, akaMap, foldNames, dayRecords, newRound, answer, answerBonus, beginBonus, setWager, next, render, ddMake, ddOn, MAPS, comebacks, SUBS, BONUS_MAKERS, bqSeen, revs, grandList, streaksOf, tier, plats, diams, coverHTML, showGroup, playedToday, groups, stampNote, ppLinkText, owed, timeText, dayWinners, DAY_CLOCK, DAY_CLOCK_FROM, byScore, experts, achieved, newMarks, stillMissing, passportDone, featsOn, CONT_CODES, POOL, dayText, winsTable, daysBook, dayShift, family, cloudSync, cloudState, pidOf, perfects, deck, markSeen, seenList, get match() { return M; }, standings, fitOpts, get sound() { return { ac, master, keepAlive, IOS }; }, ppPages, flagWorth, streakBonus, speedBonus, totals, entryTotal, get state() { return S; }, get player() { return P; }, get opts() { return O; }, C, POOLS, KNOWN, buildRound, tableRows, stamps, todayKey, AVATARS };
+  window.__fx = { fact, moneyKin, usualFor, akaMap, foldNames, dayRecords, newRound, answer, answerBonus, beginBonus, setWager, next, render, ddMake, ddOn, MAPS, comebacks, SUBS, BONUS_MAKERS, bqSeen, revs, grandList, streaksOf, tier, plats, diams, coverHTML, showGroup, playedToday, groups, stampNote, ppLinkText, owed, timeText, dayWinners, DAY_CLOCK, DAY_CLOCK_FROM, byScore, experts, achieved, newMarks, stillMissing, passportDone, featsOn, CONT_CODES, POOL, dayText, winsTable, daysBook, dayShift, family, cloudSync, cloudState, pidOf, perfects, deck, markSeen, seenList, get match() { return M; }, standings, fitOpts, get sound() { return { ac, master, keepAlive, IOS }; }, ppPages, flagWorth, streakBonus, speedBonus, totals, entryTotal, get state() { return S; }, get player() { return P; }, get opts() { return O; }, C, POOLS, KNOWN, buildRound, tableRows, stamps, todayKey, AVATARS };
 })();
 </script>
