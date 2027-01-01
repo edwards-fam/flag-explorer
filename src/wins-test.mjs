@@ -247,6 +247,14 @@ await RS.screenshot({ path: 'r2-wins.png', fullPage: true }); await overflow(RS,
 await RS.click('[data-act=back]'); await enter(RS, 'Morgan'); assert((await txt(RS, '#fx-usual-card')).includes('Your usual score is 600'), 'the Today’s challenge card shows her usual score: ' + await txt(RS, '#fx-usual-card')); await RS.screenshot({ path: 'r1-card.png' });
 await daily(RS); assert(/(above|below) your usual 600|Right on your usual 600/.test(await txt(RS, '#fx-usual')), 'after playing, the result is set against her usual: ' + await txt(RS, '#fx-usual')); await RS.screenshot({ path: 'r3-result.png' });
 
+// where everyone stands: the month's table of stars on Daily wins, and today's race on the Today table (RS has just played the 5 January challenge as Morgan)
+await RS.click('[data-act=board]').catch(() => {}); await RS.waitForTimeout(150);
+{ await RS.click('[data-act=tab][data-v=wins]'); const t = await txt(RS, '#fx-rise-table');
+  assert(/1st.*Morgan.*⭐ 2.*2nd.*Casey.*⭐ 1/s.test(t.replace(/\s+/g, ' ')), 'Daily wins ranks the month’s Rising Stars: ' + t.replace(/\s+/g, ' ')); assert(t.includes('starts next month with +2,500'), 'and says what the most stars wins');
+  await RS.screenshot({ path: 'r5-stars.png', fullPage: true }); await overflow(RS, 'rising stars table');
+  await RS.click('[data-act=tab][data-v=daily]'); const d = (await txt(RS, '#fx-rise-today')).replace(/\s+/g, ' ');
+  assert(d.includes('Rising Star · today so far') && d.includes('Morgan') && d.includes('usual 600') && d.includes('Settled at midnight'), 'the Today table shows each player against their usual: ' + d);
+  await RS.screenshot({ path: 'r6-today.png', fullPage: true }); await overflow(RS, 'rising star today'); }
 // ---- 7. Rising Star of the Month: the most Rising Stars in a month opens the next with 2,500
 eq(await RS.evaluate(() => [...window.__fx.comebacks(window.__fx.daysBook())].flatMap(([m, l]) => l.filter(c => c.kind === 'rise')).length), 0, 'nothing while January is still running');
 await setDay(RS, '2027-02-01'); await RS.reload(); await RS.waitForTimeout(250);

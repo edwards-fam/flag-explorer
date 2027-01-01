@@ -380,7 +380,7 @@
   .fx-hrow.hot { background: var(--gold-tint); border-radius: 10px; }
   .fx-hrow.empty { color: var(--ink-soft); }
   .fx-day { display: grid; width: 100%; grid-template-columns: 5.4rem minmax(0, 1fr) auto; align-items: baseline; column-gap: .65rem; padding: .45rem .5rem; text-align: left; color: inherit; background: none; border-radius: 10px; }
-  #fx-days li + li, #fx-records li + li { border-top: 1px solid var(--rule); }
+  #fx-days li + li, #fx-records li + li, #fx-rise-today li + li, #fx-rise-table li + li { border-top: 1px solid var(--rule); }
   .fx-day[aria-pressed="true"] { background: var(--gold-tint); }
 
   /* Game choices on the second screen */
@@ -2148,6 +2148,30 @@
     for (const [date, rows] of book) for (const r of rows) { const k = pidOf(r.name), e = { ...r, date }, b = best.get(k); if (!b || byScore(e, b) < 0) best.set(k, e); }
     return [...best.values()].sort((a, b) => byScore(a, b) || (a.date < b.date ? -1 : 1));
   }
+  /* Where everyone stands for the Rising Star. Today: each player's score against their own usual, best first, with the
+     one in line for the star marked (not the day's top scorer; settled at midnight). The month: stars won, then total gain. */
+  function riseToday() {
+    const book = daysBook(), rows = tableRows('daily'); if (todayKey() < RISE_FROM || !rows.length) return '';
+    const top = new Set(dayWinners(rows).map(r => pidOf(r.name))), speed = r => Number.isFinite(r.ms) ? r.ms : Infinity;
+    const list = rows.map(r => ({ r, usual: usualFor(r.name, book) })).filter(c => c.usual !== null).map(c => Object.assign(c, { gain: Math.max(0, c.r.score) - c.usual })).sort((a, b) => b.gain - a.gain || speed(a.r) - speed(b.r));
+    const lead = list.find(c => c.gain > 0 && !top.has(pidOf(c.r.name))), waiting = rows.length - list.length;
+    if (!list.length) return `<div class="mt-6" id="fx-rise-today"><p class="fx-label">⭐ Rising Star · today so far</p><p class="text-sm text-ink-soft mt-1">Nobody who has played today has a usual score yet (it takes ${RISE_MIN} days of play).</p></div>`;
+    return `<div class="mt-6" id="fx-rise-today"><p class="fx-label">⭐ Rising Star · today so far</p>
+      <ol class="mt-1">${list.map(c => `<li class="flex items-center gap-2 py-1.5"><span aria-hidden="true">${esc(c.r.avatar || '')}</span><span class="min-w-0 flex-1"><b class="font-medium fx-clip whitespace-nowrap block">${esc(c.r.name)}${c === lead ? ' ⭐' : ''}</b><span class="fx-label block">usual ${fmt(c.usual)}${top.has(pidOf(c.r.name)) ? ' · top score' : ''}</span></span><span class="fx-num text-lg" style="color:${c.gain > 0 ? 'var(--ok, #14654A)' : 'inherit'}">${c.gain > 0 ? '+' : c.gain < 0 ? '−' : ''}${fmt(Math.abs(c.gain))}</span></li>`).join('')}</ol>
+      <p class="text-sm text-ink-soft mt-1">${lead ? `${esc(lead.r.name)} is in line for today's +${RISE_PTS}.` : 'Nobody is in line for it yet: someone other than the top scorer has to beat their usual.'} Settled at midnight.${waiting ? ` ${waiting} more ${waiting === 1 ? 'player has' : 'players have'} no usual score yet.` : ''}</p></div>`;
+  }
+  function riseTable(book, month) {        // month: 'YYYY-MM', or null for every month
+    const stars = new Map();
+    for (const [date, list] of streaksOf(book).events) if (!month || date.startsWith(month)) for (const ev of list) if (ev.kind === 'rise') { const e = stars.get(ev.pid) || { name: ev.name, avatar: ev.avatar || '', stars: 0, gain: 0 }; e.name = ev.name; e.avatar = ev.avatar || e.avatar; e.stars++; e.gain += ev.gain; stars.set(ev.pid, e); }
+    return [...stars.values()].sort((a, b) => b.stars - a.stars || b.gain - a.gain);
+  }
+  function riseHTML(book, month, label) {
+    if (todayKey() < RISE_FROM) return '';
+    const list = riseTable(book, month);
+    return `<div class="mt-6" id="fx-rise-table"><p class="fx-label">⭐ Rising Stars · ${esc(label)}</p>
+      ${list.length ? `<ol class="mt-1">${list.map((e, i) => `<li class="flex items-center gap-2 py-1.5"><span class="fx-hrank" style="width:2.2rem">${ordinal(i + 1)}</span><span aria-hidden="true">${esc(e.avatar)}</span><span class="min-w-0 flex-1"><b class="font-medium fx-clip whitespace-nowrap block">${esc(e.name)}${crown(e.name) ? ' 👑' : ''}</b><span class="fx-label block">${fmt(e.gain)} above usual in all</span></span><span class="fx-num text-lg">⭐ ${e.stars}</span></li>`).join('')}</ol>` : `<p class="text-sm text-ink-soft mt-1">No Rising Stars yet${month ? ' this month' : ''}. The first is settled at midnight.</p>`}
+      ${month ? `<p class="text-sm text-ink-soft mt-1">The most stars this month starts next month with +${fmt(RISE_MONTH_PTS)}. Level on stars, the bigger total gain has it.</p>` : ''}</div>`;
+  }
   function recordsHTML(book) {
     const list = dayRecords(book).slice(0, 5); if (!list.length) return '';
     return `<div class="mt-6" id="fx-records"><p class="fx-label">🏅 Record scores · Today's challenge</p>
@@ -2194,6 +2218,7 @@
       ${(heads => `${!all && heads.filter(c => !c.kind).length ? `<p class="text-sm text-center mt-1" id="fx-comeback">🍀 Lucky Loser: ${nameList(heads.filter(c => !c.kind))} played every day last month and ${heads.filter(c => !c.kind).length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(COMEBACK_PTS)}.</p>` : ''}
       ${!all && heads.filter(c => c.kind === 'rise').length ? `<p class="text-sm text-center mt-1" id="fx-rise-month">🌟 Rising Star of the Month: ${nameList(heads.filter(c => c.kind === 'rise'))} earned the most Rising Stars last month (${heads.find(c => c.kind === 'rise').stars}) and ${heads.filter(c => c.kind === 'rise').length > 1 ? 'start' : 'starts'} ${monthName} with +${fmt(RISE_MONTH_PTS)}.</p>` : ''}`)(comebacks(book).get(month) || [])}
       ${recent ? `<p class="fx-label mt-6">Recent winners</p><ul class="mt-1" id="fx-days">${recent}</ul>` : ''}
+      ${riseHTML(book, all ? null : month, all ? 'all time' : monthName)}
       ${recordsHTML(book)}
       ${hallOfFame()}
       ${share}
@@ -2238,6 +2263,7 @@
       ${wins ? viewWins() : `<div class="fx-hhead fx-label mt-5" aria-hidden="true"><span>Rank</span><span style="width:2.1rem"></span><span>Explorer</span><span>Score</span></div>
       <ol>${rows}</ol>
       <p class="font-script text-lg text-center mt-4">${foot}</p>
+      ${tab === 'daily' ? riseToday() : ''}
       ${family() ? `<p class="text-sm text-ink-soft text-center mt-2" id="fx-cloud-note" role="status">${cloudNote()}</p>` : ''}
       <p class="text-sm text-ink-soft text-center mt-2" id="fx-star-key">${STAR} marks a perfect round: all ${ROUND} flags and all ${ROUND} bonus questions.</p>`}
       ${fromEnd && S.mode === 'free' && !S.party ? `<button class="fx-go mt-5" data-act="again" data-primary>Play again as ${esc(P.name)}</button>
