@@ -151,5 +151,12 @@ const N = await device('N', 320); await joinFirst(N, 'narrow-one'); await joinMo
 await N.screenshot({ path: 'g4-narrow-groups.png', fullPage: true }); await overflow(N, 'narrow groups');
 await N.click('[data-act=back]'); await N.click('[data-act=board]'); await N.screenshot({ path: 'g5-narrow-board.png', fullPage: true }); await overflow(N, 'narrow board');
 
+// ---- 8. a round's score reaches every group before any passport is saved, so closing the game early cannot leave a group out
+await N.goto(url); await N.waitForTimeout(250); await settle(N); await enter(N, 'Sam');
+{ const at = mock.log.length; const got = await round(N, 'daily'); await sync(N);
+  const after = mock.log.slice(at), sends = after.map((l, i) => /^WRITE families\/[^/]+\/days\//.test(l) ? i : -1).filter(i => i >= 0), between = sends.length ? after.slice(sends[0], sends[sends.length - 1]).filter(l => l.includes('/players/')).length : -1;
+  eq(sends.length, 3, 'today’s challenge sent to all three groups'); eq(between, 0, 'no passport is read or saved between one group’s score and the next');
+  assert(got > 0, 'a round was played'); }
+
 await browser.close(); mock.close();
 console.log(errors.length ? errors.join('\n') : 'GROUPS CHECKS PASSED');

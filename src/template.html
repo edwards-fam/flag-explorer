@@ -1341,10 +1341,10 @@
     const people = localPeople(), all = groups().length ? groups() : [f], named = g => all.length > 1 ? ` (${g.name})` : '';
     // every group gets this device's scores and players; the group on show is the one fetched in full
     let up = true;
-    for (const g of all) {
-      if (!await part('scores' + named(g), () => pushScores(g))) up = up && g.fid !== f.fid;
-      for (const who of people) await part('player ' + pidOf(who.name) + named(g), () => syncPlayer(g, who));
-    }
+    // Scores first, to every group, and only then the slower passports: a game closed a moment after a round must not leave
+    // one group holding the score and another without it.
+    for (const g of all) if (!await part('scores' + named(g), () => pushScores(g))) up = up && g.fid !== f.fid;
+    for (const g of all) for (const who of people) await part('player ' + pidOf(who.name) + named(g), () => syncPlayer(g, who));
     const down = await part('tables', () => pullTables(f));
     const keen = S.screen === 'family' || (S.screen === 'board' && S.tab === 'wins');
     await part('days', () => pullDays(f, keen));
